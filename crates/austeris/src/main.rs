@@ -133,11 +133,11 @@ async fn serve_one(config: &Config, service: Service) -> Result<()> {
             let pool = schema_ready(config, service).await?;
             start_imports(pool, &peers, &mut tasks)?
         }
-        Service::Portfolio => {
-            // Like imports: it calls the ledger and the market, and only the
-            // gateway calls it.
+        Service::Dashboard => {
+            // Like imports: it calls the ledger and the portfolio, and only
+            // the gateway calls it.
             let pool = schema_ready(config, service).await?;
-            start_portfolio(pool, &peers)?
+            start_dashboard(pool, &peers, &mut tasks)?
         }
         data => {
             let pool = schema_ready(config, data).await?;
@@ -220,9 +220,9 @@ async fn serve_all(config: &Config) -> Result<()> {
                 drop(grpc);
                 start_imports(pool, &peers, &mut tasks)?
             }
-            Service::Portfolio => {
+            Service::Dashboard => {
                 drop(grpc);
-                start_portfolio(pool, &peers)?
+                start_dashboard(pool, &peers, &mut tasks)?
             }
             _ => start(service, pool, TcpIncoming::from(grpc), &peers, &mut tasks)?,
         };
@@ -286,8 +286,26 @@ fn start(service: Service, pool: sqlx::PgPool, grpc: TcpIncoming, peers: &Peers,
             });
             Ok(austeris_market::routes::router(pool, sources, Some(ledger)))
         }
+        Service::Portfolio => {
+            let books = austeris_portfolio::services::Remote::connect_lazy(peers.grpc(Service::Ledger))?;
+            let market = austeris_portfolio::services::Remote::connect_lazy(peers.grpc(Service::Market))?;
+            // What the positions are worth, for the dashboard adding up
+            // everything a person has.
+            let server = Server::builder()
+                .add_service(austeris_portfolio::grpc::Service::new(pool.clone(), books.clone(), market.clone()))
+                .serve_with_incoming(grpc);
+            tasks.spawn(async move { server.await.context("the portfolio gRPC listener stopped") });
+            // Trades recorded before fees were spending have their fees filed
+            // apart once, in the background: it ends when they are done, and
+            // the module serves meanwhile - so it is not one of the tasks that
+            // stop the process.
+            tokio::spawn(austeris_portfolio::trade::book_fees_apart_in_time(pool.clone(), books.clone(), market.clone()));
+            // Erases, every hour, the trades the trash has kept long enough.
+            tokio::spawn(austeris_portfolio::trash::every_hour(pool.clone()));
+            Ok(austeris_portfolio::routes::router(pool, books, market))
+        }
         Service::Imports => unreachable!("imports serves no gRPC; it is started by start_imports"),
-        Service::Portfolio => unreachable!("portfolio serves no gRPC; it is started by start_portfolio"),
+        Service::Dashboard => unreachable!("the dashboard serves no gRPC; it is started by start_dashboard"),
         Service::Gateway => unreachable!("the gateway owns no schema and serves no gRPC"),
     }
 }
@@ -319,17 +337,30 @@ fn start_imports(pool: sqlx::PgPool, peers: &Peers, tasks: &mut JoinSet<Result<(
     Ok(austeris_imports::routes::router(pool, books))
 }
 
-/// Starts the portfolio module, and hands back its REST router.
-fn start_portfolio(pool: sqlx::PgPool, peers: &Peers) -> Result<Router> {
-    let books = austeris_portfolio::services::Remote::connect_lazy(peers.grpc(Service::Ledger))?;
-    let market = austeris_portfolio::services::Remote::connect_lazy(peers.grpc(Service::Market))?;
-    // Trades recorded before fees were spending have their fees filed apart
-    // once, in the background: it ends when they are done, and the module
-    // serves meanwhile - so it is not one of the tasks that stop the process.
-    tokio::spawn(austeris_portfolio::trade::book_fees_apart_in_time(pool.clone(), books.clone(), market.clone()));
-    // Erases, every hour, the trades the trash has kept long enough.
-    tokio::spawn(austeris_portfolio::trash::every_hour(pool.clone()));
-    Ok(austeris_portfolio::routes::router(pool, books, market))
+/// Starts the dashboard - the hourly round that keeps every history - and
+/// hands back its REST router.
+///
+/// With the portfolio switched off there are no positions to ask about, and
+/// a person's worth is their money.
+fn start_dashboard(pool: sqlx::PgPool, peers: &Peers, tasks: &mut JoinSet<Result<()>>) -> Result<Router> {
+    let ledger = austeris_dashboard::peers::Remote::connect_lazy(peers.grpc(Service::Ledger))?;
+    let wake = std::sync::Arc::new(tokio::sync::Notify::new());
+    if Service::Portfolio.is_switched_off() {
+        let portfolio = austeris_dashboard::peers::NoPortfolio;
+        let round = austeris_dashboard::snapshot::every_hour(pool.clone(), ledger.clone(), portfolio, wake.clone());
+        tasks.spawn(async move {
+            round.await;
+            anyhow::bail!("the dashboard's round stopped")
+        });
+        return Ok(austeris_dashboard::routes::router(pool, ledger, portfolio, wake));
+    }
+    let portfolio = austeris_dashboard::peers::Remote::connect_lazy(peers.grpc(Service::Portfolio))?;
+    let round = austeris_dashboard::snapshot::every_hour(pool.clone(), ledger.clone(), portfolio.clone(), wake.clone());
+    tasks.spawn(async move {
+        round.await;
+        anyhow::bail!("the dashboard's round stopped")
+    });
+    Ok(austeris_dashboard::routes::router(pool, ledger, portfolio, wake))
 }
 
 /// Serves a router on a listener until it stops.

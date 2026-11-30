@@ -27,6 +27,16 @@ pub mod market {
     }
 }
 
+/// The portfolio module: what the positions a person holds are worth.
+pub mod portfolio {
+    /// Version 1 of the contract.
+    pub mod v1 {
+        // The generated code is not ours to lint.
+        #![allow(clippy::pedantic, clippy::all)]
+        tonic::include_proto!("portfolio.v1");
+    }
+}
+
 /// The identity service: who is calling, without anyone else seeing a password.
 pub mod identity {
     /// Version 1 of the contract.

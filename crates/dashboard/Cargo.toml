@@ -1,0 +1,43 @@
+[package]
+name = "austeris-dashboard"
+description = "Everything a person has, in one currency, day by day: what the first screen of austeris reads"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+
+[dependencies]
+austeris-common.workspace = true
+# The ledger's pure helpers only - what a currency code is, how many places it
+# has. Its tables are reached through its contract like any service's
+# (ADR 0001).
+austeris-ledger.workspace = true
+austeris-proto.workspace = true
+
+anyhow.workspace = true
+axum.workspace = true
+chrono.workspace = true
+rust_decimal.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tonic.workspace = true
+tracing.workspace = true
+utoipa.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+# The market's and the portfolio's own services, called in the test's process
+# through their contracts.
+austeris-market.workspace = true
+austeris-portfolio.workspace = true
+http-body-util.workspace = true
+tower.workspace = true
+
+[lints]
+workspace = true

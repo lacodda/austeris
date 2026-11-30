@@ -138,6 +138,7 @@ version = "0.17.0"
 dependencies = [
  "anyhow",
  "austeris-common",
+ "austeris-dashboard",
  "austeris-identity",
  "austeris-imports",
  "austeris-ledger",
@@ -184,6 +185,32 @@ dependencies = [
  "tower-http 0.7.1",
  "tracing",
  "tracing-subscriber",
+ "utoipa",
+ "uuid",
+]
+
+[[package]]
+name = "austeris-dashboard"
+version = "0.17.0"
+dependencies = [
+ "anyhow",
+ "austeris-common",
+ "austeris-ledger",
+ "austeris-market",
+ "austeris-portfolio",
+ "austeris-proto",
+ "axum",
+ "chrono",
+ "http-body-util",
+ "rust_decimal",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "thiserror",
+ "tokio",
+ "tonic",
+ "tower",
+ "tracing",
  "utoipa",
  "uuid",
 ]

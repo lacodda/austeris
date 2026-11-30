@@ -42,6 +42,7 @@ pub fn document() -> Document {
     document.merge(austeris_market::routes::ApiDoc::openapi());
     document.merge(austeris_imports::routes::ApiDoc::openapi());
     document.merge(austeris_portfolio::routes::ApiDoc::openapi());
+    document.merge(austeris_dashboard::routes::ApiDoc::openapi());
 
     document
 }

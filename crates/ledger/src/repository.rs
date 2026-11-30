@@ -67,6 +67,24 @@ pub async fn accounts(pool: &PgPool, owner_id: Uuid) -> Result<Vec<Account>> {
     .context("listing accounts")
 }
 
+/// The first day a person's books say anything about: the earlier of their
+/// first entry's day and the day their first account was opened; `None` when
+/// they have neither.
+///
+/// # Errors
+///
+/// Returns an error when the query fails.
+pub async fn books_since(pool: &PgPool, owner_id: Uuid) -> Result<Option<NaiveDate>> {
+    sqlx::query_scalar(
+        "SELECT LEAST((SELECT min(occurred_on) FROM entries WHERE owner_id = $1),
+                      (SELECT min((created_at AT TIME ZONE 'UTC')::date) FROM accounts WHERE owner_id = $1))",
+    )
+    .bind(owner_id)
+    .fetch_one(pool)
+    .await
+    .context("reading when the books begin")
+}
+
 /// Puts a person's accounts in the order given: every one of theirs, open or
 /// closed, each once. `false`, and nothing changed, when the ids are not that.
 ///

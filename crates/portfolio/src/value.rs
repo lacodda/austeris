@@ -156,6 +156,93 @@ pub async fn valuation<B: Books, M: Market>(
     Ok(assemble(day, moment, currency.to_owned(), valued))
 }
 
+/// What the positions on one account were worth, without the money beside
+/// them - which is the account's balance, and the ledger's to say.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Worth {
+    /// Which account.
+    pub account_id: Uuid,
+    /// What its positions with a price add up to.
+    pub value: Decimal,
+    /// Tickers held on it with no price in the currency asked for.
+    pub unvalued: Vec<String>,
+    /// Something in `value` is at a price older than its kind stays current
+    /// for.
+    pub stale: bool,
+}
+
+/// What the positions on each account were worth on the day `on` - now, when
+/// `None` - in `currency`: what a service adding up everything a person has
+/// asks of the portfolio.
+///
+/// Lighter than a [`valuation`]: no money, no lots and no costs, so a year of
+/// days can be asked for one after another.
+///
+/// # Errors
+///
+/// Returns [`Unvalued`] when the market or the ledger does not answer, or the
+/// trades cannot be read.
+pub async fn worth<B: Books, M: Market>(
+    pool: &PgPool,
+    books: &B,
+    market: &M,
+    owner: Uuid,
+    on: Option<NaiveDate>,
+    currency: &str,
+) -> Result<Vec<Worth>, Unvalued> {
+    let positions = repository::positions(pool, owner, on).await?;
+    if positions.is_empty() {
+        return Ok(Vec::new());
+    }
+    let moment = on.map(|day| (day + Days::new(1)).and_time(NaiveTime::MIN).and_utc() - chrono::Duration::seconds(1));
+    let day = on.unwrap_or_else(|| Utc::now().date_naive());
+    let mut ids: Vec<Uuid> = positions.iter().map(|position| position.instrument_id).collect();
+    ids.sort_unstable();
+    ids.dedup();
+    let symbols: HashMap<Uuid, String> = market
+        .instruments(&ids)
+        .await
+        .map_err(Unvalued::Market)?
+        .into_iter()
+        .map(|instrument| (instrument.id, instrument.symbol))
+        .collect();
+    let prices = prices_in(books, market, &ids, currency, moment, day).await?;
+
+    let mut worth: Vec<Worth> = Vec::new();
+    for position in &positions {
+        let at = if let Some(at) = worth.iter().position(|account| account.account_id == position.account_id) {
+            at
+        } else {
+            worth.push(Worth {
+                account_id: position.account_id,
+                value: Decimal::ZERO,
+                unvalued: Vec::new(),
+                stale: false,
+            });
+            worth.len() - 1
+        };
+        let account = &mut worth[at];
+        match prices.get(&position.instrument_id) {
+            Some(price) => {
+                account.value += position.quantity * price.price;
+                account.stale |= price.stale;
+            }
+            None => account.unvalued.push(
+                symbols
+                    .get(&position.instrument_id)
+                    .cloned()
+                    .unwrap_or_else(|| position.instrument_id.to_string()),
+            ),
+        }
+    }
+    for account in &mut worth {
+        account.value = account.value.round_dp(18).normalize();
+        account.unvalued.sort();
+        account.unvalued.dedup();
+    }
+    Ok(worth)
+}
+
 /// The currencies a price is looked for in when there is none in the one
 /// asked for, in order: the ones price sources quote in.
 const REFERENCE_CURRENCIES: [&str; 2] = ["USD", "EUR"];

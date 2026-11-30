@@ -498,6 +498,18 @@
       "other_currency": "The money is in {{from}} and that account is in {{to}}; moving it would need a rate.",
       "onto_itself": "{{count}} of the chosen entries already move money between these two accounts.",
       "kept": "{{count}} of the chosen entries are kept by {{module}}; their money changes there."
+    },
+    "dashboard": {
+      "ledger_unavailable": "The ledger, which keeps the accounts and the money, is not answering. Try again in a moment."
+    },
+    "payday": {
+      "passed": "{{on}} has passed; payday is today or later.",
+      "amount_without_currency": "What you expect and its currency come together.",
+      "not_set": "Say when you are next paid first."
+    },
+    "bill": {
+      "name_required": "A bill needs a name.",
+      "not_found": "There is no such bill."
     }
   },
   "files": {

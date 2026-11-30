@@ -134,6 +134,9 @@ impl LedgerService for Service {
         };
 
         let mut balances = repository::balances(&self.pool, owner_id, as_of).await.map_err(internal("reading balances"))?;
+        let since = repository::books_since(&self.pool, owner_id)
+            .await
+            .map_err(internal("reading when the books begin"))?;
 
         if !request.in_currency.trim().is_empty() {
             let currency = currency_code(&request.in_currency)?;
@@ -160,6 +163,7 @@ impl LedgerService for Service {
                     rate_stale: balance.rate_used.as_ref().is_some_and(|rate| rate.stale),
                 })
                 .collect(),
+            since: since.map(|day| day.to_string()).unwrap_or_default(),
         }))
     }
 

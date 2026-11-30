@@ -601,6 +601,21 @@ codes! {
     /// restored. Params: `key`.
     TradeKeyTaken = "trade.key_taken",
 
+    // The dashboard.
+    /// The ledger, which keeps the accounts and the money, did not answer.
+    DashboardLedgerUnavailable = "dashboard.ledger_unavailable",
+    /// A payday is today or later. Params: `on`.
+    PaydayPassed = "payday.passed",
+    /// What is expected on payday was given without its currency, or the
+    /// other way round.
+    PaydayAmountWithoutCurrency = "payday.amount_without_currency",
+    /// No payday was said.
+    PaydayNotSet = "payday.not_set",
+    /// A bill was sent with no name.
+    BillNameRequired = "bill.name_required",
+    /// The person has no such bill.
+    BillNotFound = "bill.not_found",
+
     // Documents handed to the importer, beside the ones refused above.
     /// A file was sent with no name.
     DocumentNameRequired = "document.name_required",

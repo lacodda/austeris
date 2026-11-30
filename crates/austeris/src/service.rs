@@ -29,11 +29,22 @@ pub enum Service {
     /// Trades, positions, what they are worth and snapshots of it. A module:
     /// the installation can switch it off.
     Portfolio,
+    /// Everything a person has in one currency, day by day: what the first
+    /// screen reads. It owns no money - it asks the ledger and the portfolio.
+    Dashboard,
 }
 
 impl Service {
     /// Every service, in registration order.
-    pub const ALL: &'static [Self] = &[Self::Gateway, Self::Identity, Self::Ledger, Self::Market, Self::Imports, Self::Portfolio];
+    pub const ALL: &'static [Self] = &[
+        Self::Gateway,
+        Self::Identity,
+        Self::Ledger,
+        Self::Market,
+        Self::Imports,
+        Self::Portfolio,
+        Self::Dashboard,
+    ];
 
     /// The service's name, as it appears in a command line and in a URL.
     #[must_use]
@@ -45,6 +56,7 @@ impl Service {
             Self::Market => "market",
             Self::Imports => "imports",
             Self::Portfolio => "portfolio",
+            Self::Dashboard => "dashboard",
         }
     }
 
@@ -61,6 +73,7 @@ impl Service {
             Self::Market => Some(austeris_market::SCHEMA),
             Self::Imports => Some(austeris_imports::SCHEMA),
             Self::Portfolio => Some(austeris_portfolio::SCHEMA),
+            Self::Dashboard => Some(austeris_dashboard::SCHEMA),
         }
     }
 
@@ -74,6 +87,7 @@ impl Service {
             Self::Market => Some(&austeris_market::MIGRATOR),
             Self::Imports => Some(&austeris_imports::MIGRATOR),
             Self::Portfolio => Some(&austeris_portfolio::MIGRATOR),
+            Self::Dashboard => Some(&austeris_dashboard::MIGRATOR),
         }
     }
 
@@ -82,7 +96,7 @@ impl Service {
     /// The gateway is not among them: it does not forward to itself.
     #[must_use]
     pub fn routed() -> &'static [Self] {
-        &[Self::Identity, Self::Ledger, Self::Market, Self::Imports, Self::Portfolio]
+        &[Self::Identity, Self::Ledger, Self::Market, Self::Imports, Self::Portfolio, Self::Dashboard]
     }
 
     /// The variable that switches this service off, when it is a module the
@@ -90,13 +104,14 @@ impl Service {
     ///
     /// Modules only. Identity and the ledger are the installation; the market
     /// was born before modules had switches, and gains one when its screens
-    /// can say it is off.
+    /// can say it is off. The dashboard is no module: it posts nothing, and
+    /// the first screen is not a part of austeris one can do without.
     #[must_use]
     pub fn switch(self) -> Option<&'static str> {
         match self {
             Self::Imports => Some("AUSTERIS_IMPORTS"),
             Self::Portfolio => Some("AUSTERIS_PORTFOLIO"),
-            Self::Gateway | Self::Identity | Self::Ledger | Self::Market => None,
+            Self::Gateway | Self::Identity | Self::Ledger | Self::Market | Self::Dashboard => None,
         }
     }
 
@@ -129,6 +144,7 @@ impl Service {
             Self::Market => "market",
             Self::Imports => "imports",
             Self::Portfolio => "portfolio",
+            Self::Dashboard => "dashboard",
         }
     }
 }
@@ -260,6 +276,7 @@ mod tests {
             Service::Market,
             Service::Imports,
             Service::Portfolio,
+            Service::Dashboard,
         ] {
             assert!(Service::ALL.contains(&service), "{service} is missing from Service::ALL");
         }

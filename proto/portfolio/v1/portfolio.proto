@@ -1,0 +1,46 @@
+syntax = "proto3";
+
+// The portfolio's contract with the services that read what it holds.
+//
+// A trade's money is in the ledger - the account moves, the other side is a
+// holding (ADR 0015) - but what the coins and shares bought with it are worth
+// is the portfolio's to say. A service adding up everything a person has asks
+// the ledger for the money and this contract for the rest.
+package portfolio.v1;
+
+service PortfolioService {
+  // What the positions on each account were worth on a day, in one currency.
+  // Positions only: the money beside them is an account's balance, which the
+  // ledger says, and saying it twice would count it twice.
+  rpc GetWorth(GetWorthRequest) returns (GetWorthResponse);
+}
+
+message GetWorthRequest {
+  // Whose portfolio.
+  string owner_id = 1;
+  // As of the end of this day, `YYYY-MM-DD`: the trades of that day and
+  // before, at the last prices observed by its end. Empty means now, at the
+  // latest prices.
+  string on = 2;
+  // The currency to value in. A position with no price in it is priced in a
+  // currency sources quote in, at the ledger's rate for the day.
+  string currency = 3;
+}
+
+message GetWorthResponse {
+  // One per account positions are held on, open or closed, that held any.
+  repeated AccountWorth accounts = 1;
+}
+
+message AccountWorth {
+  string account_id = 1;
+  // What the account's positions with a price add up to, as a decimal string
+  // (ADR 0004).
+  string value = 2;
+  // Tickers held on it with no price or rate in the currency asked for, so
+  // not in `value`. Named rather than dropped: a total that silently leaves
+  // a coin out looks like an answer.
+  repeated string unvalued = 3;
+  // Something in `value` is at a price older than its kind stays current for.
+  bool stale = 4;
+}

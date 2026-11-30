@@ -1,6 +1,16 @@
 [workspace]
 resolver = "3"
-members = ["crates/austeris", "crates/common", "crates/identity", "crates/imports", "crates/ledger", "crates/market", "crates/portfolio", "crates/proto"]
+members = [
+    "crates/austeris",
+    "crates/common",
+    "crates/dashboard",
+    "crates/identity",
+    "crates/imports",
+    "crates/ledger",
+    "crates/market",
+    "crates/portfolio",
+    "crates/proto",
+]
 
 [workspace.package]
 version = "0.17.0"
@@ -15,6 +25,7 @@ authors = ["Kirill Lakhtachev <lahtachev@gmail.com>"]
 
 [workspace.dependencies]
 austeris-common = { path = "crates/common", version = "0.17.0" }
+austeris-dashboard = { path = "crates/dashboard", version = "0.17.0" }
 austeris-identity = { path = "crates/identity", version = "0.17.0" }
 austeris-imports = { path = "crates/imports", version = "0.17.0" }
 austeris-ledger = { path = "crates/ledger", version = "0.17.0" }

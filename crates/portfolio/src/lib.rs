@@ -13,6 +13,7 @@
 //! A module like any other, it can be switched off: `AUSTERIS_PORTFOLIO=off`.
 
 pub mod gains;
+pub mod grpc;
 pub mod lots;
 pub mod model;
 pub mod repository;

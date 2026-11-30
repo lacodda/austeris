@@ -289,6 +289,11 @@ message GetBalancesRequest {
 
 message GetBalancesResponse {
   repeated Balance balances = 1;
+  // The first day the person's books say anything about, `YYYY-MM-DD`: the
+  // earlier of their first entry's day and the day their first account was
+  // opened. Empty when they have neither. A history of what they had starts
+  // here rather than inventing years of opening balances before it.
+  string since = 2;
 }
 
 message Balance {
