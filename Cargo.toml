@@ -33,7 +33,7 @@ austeris-market = { path = "crates/market", version = "0.17.0" }
 austeris-portfolio = { path = "crates/portfolio", version = "0.17.0" }
 austeris-proto = { path = "crates/proto", version = "0.17.0" }
 
-anyhow = "1.0.104"
+anyhow = "1.0.105"
 # Passwords are human-chosen and worth guessing at scale, so they get a
 # memory-hard hash rather than a bare digest. Session tokens, which this server
 # issues at full entropy, get SHA-256 instead - there is no dictionary to slow
@@ -41,13 +41,13 @@ anyhow = "1.0.104"
 argon2 = "0.6.0"
 axum = "0.8.9"
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "serde"] }
-clap = { version = "4.6.7", features = ["derive"] }
+clap = { version = "4.6.10", features = ["derive"] }
 # Session tokens come from the OS entropy source, not from a counter.
 rand = "0.10.3"
 # Reading a password without echoing it is terminal handling that differs per
 # platform - the one case where twenty lines of our own would be twenty lines
 # of termios and console-mode bugs.
-rpassword = "7.5.4"
+rpassword = "7.5.5"
 # A receipt is an XML document: read-only, as a tree, and with no DTD - so an
 # entity in a file someone dropped in a folder cannot reach outside it.
 roxmltree = "0.21.2"
@@ -64,22 +64,22 @@ serde = { version = "1.0.229", features = ["derive"] }
 # arrives as 61234.56789012346 - before `Decimal` is ever involved. Verified by
 # removing it: two tests in market go red (ADR 0004).
 serde_json = { version = "1.0.154", features = ["arbitrary_precision"] }
-prost = "0.14.4"
+prost = "0.14.6"
 # Money and quantities are decimal, never binary floating point (ADR 0004):
 # a column of floats does not add up, and a ledger that drifts is not a ledger.
 # The web interface is compiled into the binary, so an installation is one file
 # and the interface can never be from another build than the API (ADR 0011).
-rust-embed = { version = "8.13.0", features = ["mime-guess"] }
+rust-embed = { version = "8.14.0", features = ["mime-guess"] }
 rust_decimal = { version = "1.43.0", features = ["db-postgres", "serde-with-str", "serde-with-arbitrary-precision"] }
-sha2 = "0.11.1"
+sha2 = "0.11.3"
 sqlx = { version = "0.9", features = ["runtime-tokio", "tls-rustls", "postgres", "migrate", "chrono", "uuid", "rust_decimal", "json"] }
 thiserror = "2.0.21"
 tokio = { version = "1.54.1", features = ["full"] }
 # gRPC between services (ADR 0003). tonic 0.14 keeps the prost codec in its own
 # crate, so the pair moves together.
-tonic = "0.14.6"
-tonic-prost = "0.14.6"
-tonic-prost-build = "0.14.6"
+tonic = "0.14.9"
+tonic-prost = "0.14.9"
+tonic-prost-build = "0.14.9"
 tower-http = { version = "0.7.1", features = ["trace"] }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
@@ -87,12 +87,12 @@ tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 # gateway merges the pieces into one document and serves it (ADR 0006).
 utoipa = { version = "6.0.0", features = ["axum_extras", "chrono", "uuid", "decimal"] }
 utoipa-swagger-ui = { version = "10.0.2", features = ["axum", "vendored"] }
-uuid = { version = "1.29.0", features = ["v4", "serde"] }
+uuid = { version = "1.29.3", features = ["v4", "serde"] }
 
 # Already in the tree through reqwest and tonic; used by the brand-asset gate
 # to inflate the PNGs inside `assets/icon.ico` and look at the actual pixels,
 # which is cheaper than taking on an image decoder for one sample.
-flate2 = "1.1.10"
+flate2 = "1.1.11"
 http-body-util = "0.1.5"
 tower = { version = "0.5.3", features = ["util"] }
 
