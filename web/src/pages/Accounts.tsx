@@ -1,8 +1,8 @@
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo } from 'react'
 import { Link } from 'react-router'
 import { useMutation } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { MoreHorizontal } from 'lucide-react'
+import { ArrowDown, ArrowUp, MoreHorizontal } from 'lucide-react'
 import { Money } from '@/components/Money'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -15,40 +15,11 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from '@/c
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableScroll } from '@/components/ui/table'
 import { useToastManager } from '@/components/ui/toast'
 import { api } from '@/lib/api'
+import { accountMoved, groupedByKind, groupMoved, useChooseCurrency, useReading } from '@/lib/dashboard'
 import { useAccounts, useBalances, useBooksChanged } from '@/lib/ledger'
-import type { Account, Balance, Total } from '@/lib/types'
+import { problem } from '@/lib/problem'
+import type { Account, AccountKind, Balance, Total } from '@/lib/types'
 import { NewAccount } from '@/pages/accounts/NewAccount'
-
-const TOTAL_CURRENCY = 'austeris.totalCurrency'
-
-/**
- * The currency the total is added up in.
- *
- * Remembered per browser, like the language: it is how this person reads
- * their money, not a fact about the books. Until they choose, the currency
- * most of their accounts are in - for a household paid in guaraníes with a
- * dollar account on the side, that is the one a total means something in.
- */
-function useTotalCurrency(accounts: readonly Account[]): [string | undefined, (currency: string) => void] {
-  const [chosen, setChosen] = useState<string | null>(() => {
-    try {
-      return localStorage.getItem(TOTAL_CURRENCY)
-    } catch {
-      return null
-    }
-  })
-  const held = useMemo(() => currencies(accounts), [accounts])
-  const current = chosen && held.includes(chosen) ? chosen : held[0]
-  const choose = (currency: string) => {
-    setChosen(currency)
-    try {
-      localStorage.setItem(TOTAL_CURRENCY, currency)
-    } catch {
-      // Not remembered; still chosen for this visit.
-    }
-  }
-  return [current, choose]
-}
 
 /** The currencies money is held in, the commonest first. */
 function currencies(accounts: readonly Account[]): string[] {
@@ -63,8 +34,17 @@ export function Accounts() {
   const accounts = useAccounts()
   const open = useMemo(() => (accounts.data ?? []).filter((account) => !account.closed_at), [accounts.data])
   const closed = useMemo(() => (accounts.data ?? []).filter((account) => account.closed_at), [accounts.data])
-  const [currency, setCurrency] = useTotalCurrency(open)
+  // The person's own currency, the dashboard's: one currency every total of
+  // theirs is added up in, chosen here or there.
+  const reading = useReading()
+  const choose = useChooseCurrency()
+  const toasts = useToastManager()
+  const currency = reading.data?.currency
+  const setCurrency = (code: string) =>
+    choose.mutate(code, { onError: (error: Error) => toasts.add({ type: 'error', title: problem(error, t) }) })
   const balances = useBalances(currency)
+  const groups = useMemo(() => groupedByKind(accounts.data ?? []), [accounts.data])
+  const move = useMove(accounts.data ?? [])
   const byAccount = useMemo(
     () => new Map((balances.data?.accounts ?? []).map((balance) => [balance.account_id, balance])),
     [balances.data],
@@ -78,7 +58,7 @@ export function Accounts() {
     <Container>
       <PageHeader title={t('accounts.title')} description={t('accounts.description')} actions={<NewAccount />} />
       <QueryState
-        pending={accounts.isPending || (open.length > 0 && balances.isPending)}
+        pending={accounts.isPending || reading.isPending || (open.length > 0 && balances.isPending)}
         error={accounts.error ?? balances.error}
         empty={open.length === 0 && closed.length === 0}
         emptyState={<EmptyState title={t('accounts.emptyTitle')} body={t('accounts.emptyBody')} action={<NewAccount />} />}
@@ -90,7 +70,7 @@ export function Accounts() {
           {balances.data?.total && currency ? (
             <TotalPanel
               total={balances.data.total}
-              currencies={currencies(open)}
+              currencies={[...new Set([...currencies(open), currency])].sort()}
               currency={currency}
               onCurrencyChange={setCurrency}
             />
@@ -122,14 +102,34 @@ export function Accounts() {
                     </TableRow>
                   </TableHead>
                   <TableBody>
-                    {open.map((account) => (
-                      <AccountRow
-                        key={account.id}
-                        account={account}
-                        balance={byAccount.get(account.id)}
-                        totalCurrency={currency}
-                        showAvailable={anyHeld}
-                      />
+                    {groups.map((group, at) => (
+                      <Fragment key={group.kind}>
+                        <GroupRow
+                          kind={group.kind}
+                          columns={2 + (anyHeld ? 1 : 0) + (currency ? 1 : 0)}
+                          first={at === 0}
+                          last={at === groups.length - 1}
+                          onMove={(by) => move.mutate(groupMoved(accounts.data ?? [], group.kind, by))}
+                          busy={move.isPending}
+                        />
+                        {group.accounts.map((account, index) => (
+                          <AccountRow
+                            key={account.id}
+                            account={account}
+                            balance={byAccount.get(account.id)}
+                            totalCurrency={currency}
+                            showAvailable={anyHeld}
+                            onMove={
+                              group.accounts.length > 1
+                                ? {
+                                    up: index > 0 ? () => move.mutate(accountMoved(accounts.data ?? [], account.id, -1)) : undefined,
+                                    down: index < group.accounts.length - 1 ? () => move.mutate(accountMoved(accounts.data ?? [], account.id, 1)) : undefined,
+                                  }
+                                : undefined
+                            }
+                          />
+                        ))}
+                      </Fragment>
                     ))}
                   </TableBody>
                 </Table>
@@ -196,14 +196,69 @@ function TotalPanel({ total, currencies, currency, onCurrencyChange }: TotalPane
   )
 }
 
+/** Putting the accounts in another order: the whole order goes to the ledger,
+ * and the list reads it back. */
+function useMove(accounts: readonly Account[]) {
+  const { t } = useTranslation()
+  const changed = useBooksChanged()
+  const toasts = useToastManager()
+  return useMutation({
+    mutationFn: (ids: string[]) => (accounts.length ? api.orderAccounts(ids) : Promise.resolve()),
+    onSettled: () => void changed(),
+    onError: (error: Error) => toasts.add({ type: 'error', title: problem(error, t) }),
+  })
+}
+
+interface GroupRowProps {
+  kind: AccountKind
+  columns: number
+  first: boolean
+  last: boolean
+  onMove: (by: -1 | 1) => void
+  busy: boolean
+}
+
+/** A kind of account, heading its accounts, and the way to move all of them
+ * up or down together. */
+function GroupRow({ kind, columns, first, last, onMove, busy }: GroupRowProps) {
+  const { t } = useTranslation()
+  const name = t(`accountKind.${kind}`)
+  return (
+    <TableRow className="bg-soft/50">
+      <TableCell colSpan={columns} className="py-1.5">
+        <span className="caption">{name}</span>
+      </TableCell>
+      <TableCell className="w-10 py-1">
+        {first && last ? null : (
+          <Menu>
+            <MenuTrigger render={<Button variant="icon" size="icon-sm" aria-label={t('accounts.groupActions', { name })} />}>
+              <MoreHorizontal aria-hidden />
+            </MenuTrigger>
+            <MenuPopup align="end">
+              <MenuItem disabled={first || busy} onClick={() => onMove(-1)}>
+                <ArrowUp aria-hidden /> {t('accounts.groupUp')}
+              </MenuItem>
+              <MenuItem disabled={last || busy} onClick={() => onMove(1)}>
+                <ArrowDown aria-hidden /> {t('accounts.groupDown')}
+              </MenuItem>
+            </MenuPopup>
+          </Menu>
+        )}
+      </TableCell>
+    </TableRow>
+  )
+}
+
 interface AccountRowProps {
   account: Account
   balance: Balance | undefined
   totalCurrency: string | undefined
   showAvailable: boolean
+  /** Moving it within its group; absent when it is alone there. */
+  onMove?: { up?: () => void; down?: () => void }
 }
 
-function AccountRow({ account, balance, totalCurrency, showAvailable }: AccountRowProps) {
+function AccountRow({ account, balance, totalCurrency, showAvailable, onMove }: AccountRowProps) {
   const { t } = useTranslation()
   const sameCurrency = account.currency === totalCurrency
   return (
@@ -214,7 +269,7 @@ function AccountRow({ account, balance, totalCurrency, showAvailable }: AccountR
         <Link to={`/entries?account=${account.id}`} className="font-medium text-text hover:text-accent">
           {account.name}
         </Link>
-        <div className="text-xs text-dim">{t(`accountKind.${account.kind}`)}</div>
+        <div className="text-xs text-dim">{account.currency}</div>
       </TableCell>
       <TableCell numeric>
         {balance ? <Money amount={balance.amount} currency={account.currency} /> : null}
@@ -251,7 +306,7 @@ function AccountRow({ account, balance, totalCurrency, showAvailable }: AccountR
         </TableCell>
       ) : null}
       <TableCell className="w-10">
-        <AccountActions account={account} />
+        <AccountActions account={account} onMove={onMove} />
       </TableCell>
     </TableRow>
   )
@@ -276,7 +331,7 @@ function useSetClosed() {
   })
 }
 
-function AccountActions({ account }: { account: Account }) {
+function AccountActions({ account, onMove }: { account: Account; onMove?: { up?: () => void; down?: () => void } }) {
   const { t } = useTranslation()
   const setClosed = useSetClosed()
   return (
@@ -286,6 +341,16 @@ function AccountActions({ account }: { account: Account }) {
       </MenuTrigger>
       <MenuPopup align="end">
         <MenuItem render={<Link to={`/entries?account=${account.id}`} />}>{t('accounts.showEntries')}</MenuItem>
+        {onMove ? (
+          <>
+            <MenuItem disabled={!onMove.up} onClick={onMove.up}>
+              <ArrowUp aria-hidden /> {t('accounts.up')}
+            </MenuItem>
+            <MenuItem disabled={!onMove.down} onClick={onMove.down}>
+              <ArrowDown aria-hidden /> {t('accounts.down')}
+            </MenuItem>
+          </>
+        ) : null}
         <MenuItem onClick={() => setClosed.mutate({ account, closed: true })}>{t('accounts.close')}</MenuItem>
       </MenuPopup>
     </Menu>

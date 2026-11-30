@@ -7,6 +7,12 @@ import { app, failure, json, serve, signedIn } from '@/test/server'
 const BOOKS = {
   '/api/v1/ledger/accounts': json([]),
   '/api/v1/ledger/balances': json({ as_of: '2026-10-08', accounts: [] }),
+  '/api/v1/dashboard': json({
+    chosen: false,
+    worth: { on: '2026-10-08', currency: 'USD', assets: '0', liabilities: '0', net: '0' },
+    groups: [],
+  }),
+  'POST /api/v1/dashboard/visits': json({ previous: null }),
 }
 
 describe('App', () => {
@@ -17,10 +23,10 @@ describe('App', () => {
     expect(screen.queryByRole('navigation')).toBeNull()
   })
 
-  it('opens on the accounts of someone signed in', async () => {
+  it('opens on the overview of someone signed in', async () => {
     signedIn(BOOKS)
     render(app(<App />))
-    expect(await screen.findByRole('heading', { name: 'Accounts' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Overview' })).toBeTruthy()
     expect(screen.getByText('Ada')).toBeTruthy()
   })
 
@@ -43,20 +49,20 @@ describe('App', () => {
     })
     const { unmount: away } = render(app(<App />, '/import'))
     // Switched off, its address is one nothing answers.
-    expect(await screen.findByRole('heading', { name: 'Accounts' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Overview' })).toBeTruthy()
     expect(screen.queryByRole('link', { name: 'Import' })).toBeNull()
     expect(screen.queryByRole('link', { name: 'Portfolio' })).toBeNull()
     away()
 
     signedIn({ ...BOOKS, '/api/v1/modules': json({ modules: [{ name: 'portfolio', on: false }] }) })
     render(app(<App />, '/portfolio/trades'))
-    expect(await screen.findByRole('heading', { name: 'Accounts' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Overview' })).toBeTruthy()
   })
 
-  it('sends an address nothing answers to the accounts', async () => {
+  it('sends an address nothing answers to the overview', async () => {
     signedIn(BOOKS)
     render(app(<App />, '/nowhere'))
-    expect(await screen.findByRole('heading', { name: 'Accounts' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Overview' })).toBeTruthy()
   })
 
   it('says a wrong password without saying which half was wrong', async () => {
@@ -84,7 +90,7 @@ describe('App', () => {
     await userEvent.type(await screen.findByLabelText(/Email/), 'ada@example.com')
     await userEvent.type(screen.getByLabelText(/Password/, { selector: 'input' }), 'secret')
     await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
-    expect(await screen.findByRole('heading', { name: 'Accounts' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Overview' })).toBeTruthy()
     expect(requests.find((sent) => sent.method === 'POST')?.body).toEqual({ email: 'ada@example.com', password: 'secret' })
   })
 })

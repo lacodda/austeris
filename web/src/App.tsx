@@ -1,6 +1,6 @@
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeftRight, ChevronDown, Coins, FileInput, PenLine, Wallet } from 'lucide-react'
+import { ArrowLeftRight, ChevronDown, Coins, FileInput, LayoutDashboard, PenLine, Wallet } from 'lucide-react'
 import { AppShell, Screen } from '@/components/ui/app-shell'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -13,6 +13,7 @@ import { useModules } from '@/lib/imports'
 import { useUnsortedCount } from '@/lib/ledger'
 import { useSession } from '@/lib/session'
 import { Accounts } from '@/pages/Accounts'
+import { Dashboard } from '@/pages/Dashboard'
 import { Entries } from '@/pages/Entries'
 import { Import } from '@/pages/Import'
 import { Portfolio } from '@/pages/Portfolio'
@@ -23,6 +24,8 @@ import { Trash } from '@/pages/Trash'
 /** The screens, in the order the navigation lists them, with the letter
  * that goes to each after G. */
 const SCREENS = [
+  // The first screen: what everything adds up to.
+  { id: 'overview', path: '/', icon: <LayoutDashboard aria-hidden />, key: 'O' },
   { id: 'record', path: '/record', icon: <PenLine aria-hidden />, key: 'R' },
   { id: 'accounts', path: '/accounts', icon: <Wallet aria-hidden />, key: 'A' },
   { id: 'entries', path: '/entries', icon: <ArrowLeftRight aria-hidden />, key: 'E' },
@@ -66,7 +69,8 @@ function Books() {
       ),
     icon: screen.icon,
   }))
-  const active = shown.find((screen) => pathname.startsWith(screen.path))?.id
+  // The overview's path is every path's start, so it is lit only on its own.
+  const active = shown.find((screen) => (screen.path === '/' ? pathname === '/' : pathname.startsWith(screen.path)))?.id
   const link = (item: NavRailItem) => <NavLink to={shown.find((screen) => screen.id === item.id)?.path ?? '/'} />
   const navigate = useNavigate()
   // Declared here, before any screen's, so the frame's keys outrank a
@@ -87,6 +91,7 @@ function Books() {
           screen 390 wide, the eight given back are the amount's. */}
       <Screen className="px-4 sm:px-6">
         <Routes>
+          <Route path="/" element={<Dashboard />} />
           <Route path="/record" element={<Record />} />
           <Route path="/accounts" element={<Accounts />} />
           <Route path="/entries" element={<Entries />} />
@@ -95,9 +100,9 @@ function Books() {
           <Route path="/entries/trash" element={<Trash />} />
           {modules && !modules.has('imports') ? null : <Route path="/import" element={<Import />} />}
           {modules && !modules.has('portfolio') ? null : <Route path="/portfolio/*" element={<Portfolio />} />}
-          {/* An address nothing answers lands on the money rather than on a
-              blank page. */}
-          <Route path="*" element={<Navigate to="/accounts" replace />} />
+          {/* An address nothing answers lands on the first screen rather
+              than on a blank page. */}
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Screen>
       {/* The phone's navigation: the same destinations along the bottom,

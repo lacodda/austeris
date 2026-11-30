@@ -12,6 +12,8 @@ import type {
   Attachment,
   Balances,
   BatchAction,
+  Bill,
+  Cashflow,
   Batched,
   Category,
   Comparison,
@@ -25,6 +27,7 @@ import type {
   CostMethod,
   Flow,
   Gains,
+  GroupBy,
   Identity,
   ImportDocument,
   DocumentState,
@@ -34,9 +37,12 @@ import type {
   MergedCounterparty,
   Module,
   NewAccount,
+  NewBill,
   NewEntry,
   NewInstrument,
   NewPrice,
+  Overview,
+  PaydayBody,
   Place,
   PortfolioAccount,
   Position,
@@ -44,6 +50,7 @@ import type {
   Preview,
   QuickLine,
   RateInForce,
+  Reading,
   Recorded,
   Revision,
   SlipReading,
@@ -51,6 +58,7 @@ import type {
   SnapshotSummary,
   Tag,
   Template,
+  Totals,
   Trade,
   TradeBody,
   TradeRevision,
@@ -58,6 +66,7 @@ import type {
   Trash,
   Upload,
   Valuation,
+  WorthHistory,
 } from '@/lib/types'
 
 /** A call the server answered with anything but success. */
@@ -144,6 +153,7 @@ const LEDGER = '/api/v1/ledger'
 const IMPORTS = '/api/v1/imports'
 const MARKET = '/api/v1/market'
 const PORTFOLIO = '/api/v1/portfolio'
+const DASHBOARD = '/api/v1/dashboard'
 
 /** A file sent as it is; the server reads what it is from its bytes. */
 const file = (body: File): RequestInit => ({ method: 'POST', body, headers: { 'Content-Type': 'application/octet-stream' } })
@@ -163,6 +173,13 @@ export const api = {
   createAccount: (account: NewAccount) => request<Account>(`${LEDGER}/accounts`, json('POST', account)),
   setClosed: (id: string, closed: boolean) => request<Account>(`${LEDGER}/accounts/${id}/close`, json('POST', { closed })),
   balances: (currency?: string) => request<Balances>(`${LEDGER}/balances${query({ currency })}`),
+  /** Every account, open and closed, each once, in the order they are kept. */
+  orderAccounts: (ids: string[]) => request<void>(`${LEDGER}/accounts/order`, json('PUT', { ids })),
+  /** What money went on, gathered - and in one currency, at each line's day's rate. */
+  totals: (by: GroupBy, from?: IsoDate, to?: IsoDate, currency?: string) =>
+    request<Totals>(`${LEDGER}/totals${query({ by, from, to, currency })}`),
+  /** Money coming and going, month by month. */
+  cashflow: (from?: IsoDate, to?: IsoDate, currency?: string) => request<Cashflow>(`${LEDGER}/cashflow${query({ from, to, currency })}`),
 
   categories: () => request<Category[]>(`${LEDGER}/categories`),
   createCategory: (name: string, flow: Flow) => request<Category>(`${LEDGER}/categories`, json('POST', { name, flow })),
@@ -230,6 +247,18 @@ export const api = {
       `${LEDGER}/templates/${id}/use`,
       json('POST', { occurred_on: occurredOn, amount: amount ?? null, allow_duplicate: allowDuplicate }),
     ),
+
+  overview: () => request<Overview>(DASHBOARD),
+  worthHistory: (from?: IsoDate, to?: IsoDate) => request<WorthHistory>(`${DASHBOARD}/worth${query({ from, to })}`),
+  reading: () => request<Reading>(`${DASHBOARD}/currency`),
+  /** The currency every total is added up in; the history is worked out again in it. */
+  chooseCurrency: (currency: string) => request<Reading>(`${DASHBOARD}/currency`, json('PUT', { currency })),
+  /** Today's visit; answers the last day before it. */
+  visit: () => request<{ previous: IsoDate | null }>(`${DASHBOARD}/visits`, { method: 'POST' }),
+  setPayday: (payday: PaydayBody) => request<void>(`${DASHBOARD}/payday`, json('PUT', payday)),
+  forgetPayday: () => request<void>(`${DASHBOARD}/payday`, { method: 'DELETE' }),
+  addBill: (bill: NewBill) => request<Bill>(`${DASHBOARD}/payday/bills`, json('POST', bill)),
+  removeBill: (id: string) => request<void>(`${DASHBOARD}/payday/bills/${id}`, { method: 'DELETE' }),
 
   rateAt: (base: string, quote: string, on?: IsoDate) =>
     request<RateInForce>(`${LEDGER}/rates/at${query({ base, quote, on })}`),

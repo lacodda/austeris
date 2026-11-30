@@ -721,3 +721,142 @@ export interface Gains {
   /** Currencies with no rate on a day a sale or a lot needed one. */
   unvalued: string[]
 }
+
+/** What was spent and earned in one currency. */
+export interface Flowed {
+  currency: string
+  spent: Decimal
+  earned: Decimal
+}
+
+/** The same money in one currency, each line at the rate of its own day. */
+export interface Converted {
+  currency: string
+  spent: Decimal
+  earned: Decimal
+  /** Currencies some of whose lines had no rate on their day: not in the sums. */
+  unconverted?: string[]
+  stale?: string[]
+}
+
+export type GroupBy = 'category' | 'tag' | 'counterparty' | 'place' | 'country'
+
+/** One group of a totals answer: a category, a tag... or the lines naming none. */
+export interface TotalsGroup {
+  id?: string | null
+  name?: string | null
+  amounts: Flowed[]
+  converted?: Converted
+}
+
+export interface Totals {
+  by: GroupBy
+  currency?: string
+  from?: IsoDate
+  to?: IsoDate
+  groups: TotalsGroup[]
+}
+
+/** What was spent and earned in one month. */
+export interface Month {
+  /** `YYYY-MM`. */
+  month: string
+  /** Empty for a month in which nothing moved - a gap, not zeroes. */
+  amounts: Flowed[]
+  converted?: Converted
+}
+
+export interface Cashflow {
+  from: IsoDate
+  to: IsoDate
+  currency?: string
+  months: Month[]
+}
+
+/** What a person has, all of it, in one currency. */
+export interface Worth {
+  on: IsoDate
+  currency: string
+  assets: Decimal
+  liabilities: Decimal
+  net: Decimal
+  /** A currency or ticker with no rate or price, or `portfolio` when it did
+   * not answer. */
+  left_out?: string[]
+  stale?: boolean
+}
+
+export interface AccountWorth {
+  account_id: string
+  name: string
+  currency: string
+  balance: Decimal
+  converted?: Decimal
+  positions?: Decimal
+  value: Decimal
+  left_out?: string[]
+  closed?: boolean
+}
+
+export interface AccountGroup {
+  kind: AccountKind
+  value: Decimal
+  accounts: AccountWorth[]
+}
+
+export interface Since {
+  visit: IsoDate
+  worth: Worth
+}
+
+export interface Bill {
+  id: string
+  name: string
+  amount: Decimal
+  currency: string
+  due_on: IsoDate
+}
+
+export interface Payday {
+  on: IsoDate
+  days: number
+  amount?: Decimal
+  amount_currency?: string
+  available: Decimal
+  bills_total: Decimal
+  per_day?: Decimal
+  currency: string
+  bills: Bill[]
+  left_out?: string[]
+}
+
+export interface Overview {
+  chosen: boolean
+  worth: Worth
+  groups: AccountGroup[]
+  since?: Since
+  payday?: Payday
+}
+
+export interface WorthHistory {
+  currency: string
+  days: Worth[]
+}
+
+export interface Reading {
+  currency: string
+  chosen: boolean
+}
+
+export interface PaydayBody {
+  on: IsoDate
+  amount?: Decimal
+  currency?: string
+}
+
+export interface NewBill {
+  name: string
+  amount: Decimal
+  currency: string
+  due_on: IsoDate
+}
