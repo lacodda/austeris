@@ -122,13 +122,14 @@ Every endpoint, with its shape: **[the ledger reference](https://lacodda.github.
 
 ## Status
 
-v0.17.0, early, with the books open: accounts, entries, holds and exchanges
+v0.18.0, early, with the books open: accounts, entries, holds and exchanges
 in several currencies, receipts read from their files, a portfolio of trades
 valued and snapshotted, with its lots, what each sale gained and what trading
 fees took - the 2025 crypto tracker's records brought in by one command - each
 entry's history and a trash for entries and trades, drafts sorted later and
-many entries sorted at once, from the command line, the API, a keyboard or a
-phone.
+many entries sorted at once, and an overview of everything you have less what
+you owe, day by day in one currency, from the command line, the API, a
+keyboard or a phone.
 Each version: [CHANGELOG](https://github.com/lacodda/austeris/blob/main/CHANGELOG.md).
 
 ## Documentation
