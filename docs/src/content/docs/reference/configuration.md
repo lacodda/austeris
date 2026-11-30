@@ -81,7 +81,8 @@ A module: on unless switched off, and then not started at all - see
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `AUSTERIS_URL` | `http://127.0.0.1:8084` | Which installation `austeris add`, `austeris import` and `austeris login` talk to. Read by the CLI, never by a service. |
+| `AUSTERIS_URL` | `http://127.0.0.1:8084` | Which installation `austeris add`, `austeris import`, `austeris summary` and `austeris login` talk to. Read by the CLI, never by a service. |
+| `AUSTERIS_SUMMARY_DIR` | - | The folder `austeris summary --md` writes its `YYYY-MM.md` notes into - a vault's, say - when `--to` does not name one. Read by the CLI, never by a service. |
 
 ## The compose files
 

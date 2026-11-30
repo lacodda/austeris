@@ -14,6 +14,7 @@ mod migrate;
 mod openapi;
 mod ratelimit;
 mod service;
+mod summary;
 mod web;
 
 use anyhow::{Context, Result};
@@ -67,6 +68,10 @@ enum Command {
     Import(import::ImportArgs),
     /// Signs in, so `add` has a session to record with.
     Login(add::LoginArgs),
+    /// A month of money as a note: what you were worth and how it moved,
+    /// what came in and went out, and where it went. `--md` writes it as
+    /// `YYYY-MM.md` into a folder of notes.
+    Summary(summary::SummaryArgs),
     /// Prints the `OpenAPI` document to stdout.
     ///
     /// The documentation site builds its API reference from this, so the
@@ -90,6 +95,7 @@ async fn main() -> Result<()> {
         Command::Clear(args) => add::clear(&args).await,
         Command::Import(args) => import::import(&args).await,
         Command::Login(args) => add::login(&args).await,
+        Command::Summary(args) => summary::summary(&args).await,
         Command::Openapi => {
             println!("{}", serde_json::to_string_pretty(&openapi::document())?);
             Ok(())
