@@ -58,13 +58,15 @@ function Screen({ overview }: { overview: Overview }) {
   return (
     <div className="flex flex-col gap-4">
       <WorthPanel worth={overview.worth} />
-      {overview.since || overview.payday !== undefined ? (
+      {/* Side by side when there is something since the last visit; the
+          payday panel alone takes the width. */}
+      {overview.since ? (
         <div className="grid gap-4 md:grid-cols-2">
-          {overview.since ? <SincePanel since={overview.since} worth={overview.worth} /> : null}
+          <SincePanel since={overview.since} worth={overview.worth} />
           <PaydayPanel payday={overview.payday} currency={currency} />
         </div>
       ) : (
-        <PaydayPanel payday={undefined} currency={currency} />
+        <PaydayPanel payday={overview.payday} currency={currency} />
       )}
       <Cashflow currency={currency} />
       <Spending currency={currency} />
