@@ -14,6 +14,13 @@ function monthName(month: string, locale: string, year = false): string {
   return new Intl.DateTimeFormat(locale, { month: 'short', ...(year ? { year: 'numeric' } : {}), timeZone: 'UTC' }).format(date)
 }
 
+/** Three letters of a month's name, for under a column: twelve of them fit a
+ * phone's width, where `нояб.` and `февр.` were cut to `но…` and `фе…`. The
+ * column's title says the month whole. */
+function monthMark(month: string, locale: string): string {
+  return monthName(month, locale).replace('.', '').slice(0, 3)
+}
+
 /**
  * Money coming and going, month by month, in one currency: what was spent and
  * what was earned as two rows of columns on one scale, so a month is read by
@@ -37,7 +44,7 @@ export function Cashflow({ currency }: { currency: string }) {
         key: month.month,
         // A month with nothing recorded is a gap, not a column of nothing.
         value: month.amounts.length === 0 ? null : Number(amount),
-        label: monthName(month.month, locale),
+        label: monthMark(month.month, locale),
         title: `${monthName(month.month, locale, true)}: ${formatMoney(amount, currency, locale)}`,
       }
     })

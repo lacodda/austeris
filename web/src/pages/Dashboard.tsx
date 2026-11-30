@@ -137,7 +137,7 @@ function Groups({ groups, currency }: { groups: AccountGroup[]; currency: string
           {t('overview.arrange')}
         </Link>
       </div>
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid items-start gap-4 md:grid-cols-2">
         {groups.map((group) => (
           <div key={group.kind} className="rounded-lg border border-line bg-raise">
             <div className="flex items-baseline justify-between gap-3 border-b border-line px-3 py-2">
@@ -161,7 +161,11 @@ function Groups({ groups, currency }: { groups: AccountGroup[]; currency: string
                     ) : null}
                     {account.left_out?.includes(account.currency) ? (
                       <span className="text-xs text-warn">{t('accounts.noRate')}</span>
-                    ) : account.currency !== currency || account.positions ? (
+                    ) : account.positions ? (
+                      <span className="text-xs text-dim">
+                        {t('overview.inAll')} <Money amount={account.value} currency={currency} />
+                      </span>
+                    ) : account.currency !== currency ? (
                       <Money amount={account.value} currency={currency} className="text-xs text-dim" />
                     ) : null}
                   </span>

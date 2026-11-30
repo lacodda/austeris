@@ -287,11 +287,21 @@ pub async fn forget_payday(pool: &PgPool, owner_id: Uuid) -> Result<bool> {
 ///
 /// Returns an error when the query fails.
 pub async fn bills(pool: &PgPool, owner_id: Uuid) -> Result<Vec<Bill>> {
-    sqlx::query_as("SELECT id, name, amount, currency, due_on FROM bills WHERE owner_id = $1 ORDER BY due_on, lower(name), id")
+    let bills: Vec<Bill> = sqlx::query_as("SELECT id, name, amount, currency, due_on FROM bills WHERE owner_id = $1 ORDER BY due_on, lower(name), id")
         .bind(owner_id)
         .fetch_all(pool)
         .await
-        .context("listing bills")
+        .context("listing bills")?;
+    Ok(bills.into_iter().map(said).collect())
+}
+
+/// A bill's amount as it was said: the column keeps eighteen places, and
+/// `10.000000000000000000` is not what anyone typed.
+fn said(bill: Bill) -> Bill {
+    Bill {
+        amount: bill.amount.normalize(),
+        ..bill
+    }
 }
 
 /// Records a bill.
@@ -312,6 +322,7 @@ pub async fn add_bill(pool: &PgPool, owner_id: Uuid, name: &str, amount: Decimal
     .fetch_one(pool)
     .await
     .context("recording a bill")
+    .map(said)
 }
 
 /// Forgets a bill; `false` when the person had no such bill.

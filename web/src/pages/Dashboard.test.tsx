@@ -38,7 +38,7 @@ const HISTORY = {
   currency: 'USD',
   days: [
     { on: '2026-10-31', currency: 'USD', assets: '1200', liabilities: '3000', net: '-1800' },
-    { on: '2026-11-29', currency: 'USD', assets: '1110', liabilities: '3000', net: '-1890' },
+    { on: '2026-11-29', currency: 'USD', assets: '1110', liabilities: '3000', net: '-1890', left_out: ['USDT'] },
   ],
 }
 
@@ -92,6 +92,9 @@ describe('Dashboard', () => {
     // The month's change against the day thirty days back.
     expect(plain(tile.textContent)).toContain('-$100.00 in 30 days')
     expect(screen.getByText('Not counted - no rate or price for XYZ, the portfolio (not answering).')).toBeTruthy()
+    // A day of the line that left money out says so, so its dip is not read
+    // as a loss.
+    expect(await screen.findByText(/1 day here leaves out USDT/)).toBeTruthy()
     // Today's visit is said once.
     await waitFor(() => expect(requests.filter((sent) => sent.method === 'POST' && sent.path === '/api/v1/dashboard/visits')).toHaveLength(1))
   })
@@ -130,6 +133,8 @@ describe('Dashboard', () => {
     const spent = await screen.findByRole('img', { name: 'Spent each month' })
     const titles = [...spent.querySelectorAll('[title]')].map((bar) => bar.getAttribute('title'))
     expect(titles).toEqual(['Sep 2026: $0.00', 'Oct 2026: $700.00', 'Nov 2026: $1,800.00'])
+    // Three letters under each column, so twelve fit a phone.
+    expect(within(spent).getAllByText(/^[A-Z][a-z]{2}$/).map((label) => label.textContent)).toEqual(['Sep', 'Oct', 'Nov'])
     // A month that spent more than it earned says so in its sign.
     const november = screen.getByRole('cell', { name: 'Nov 2026' }).closest('tr')!
     expect(plain(november.textContent)).toContain('-$300.00')

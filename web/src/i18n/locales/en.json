@@ -887,7 +887,10 @@
     "tagsOverlap": "An entry with two tags counts under both, so these add up to more than was spent.",
     "accounts": "Accounts",
     "arrange": "Arrange",
-    "withPositions": "positions"
+    "withPositions": "positions",
+    "inAll": "in all",
+    "partialDays_one": "{{count}} day here leaves out {{items}}: no rate or price then, so it is drawn lower than it was.",
+    "partialDays_other": "{{count}} days here leave out {{items}}: no rate or price then, so they are drawn lower than they were."
   },
   "payday": {
     "title": "Until payday",

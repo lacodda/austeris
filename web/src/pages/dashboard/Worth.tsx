@@ -46,6 +46,11 @@ export function WorthPanel({ worth }: { worth: Worth }) {
     points.push({ at: RANGES[range] - back, value: day ? Number(day.net) : null })
   }
   const compact = new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 })
+  // A day that left money out for want of a rate is drawn lower than it was;
+  // said under the line rather than hidden, so a dip is not read as a loss.
+  const shown = days.filter((day) => day.on >= from)
+  const partial = shown.filter((day) => day.left_out?.length)
+  const partialItems = [...new Set(partial.flatMap((day) => day.left_out ?? []))].sort()
 
   return (
     <Panel className="flex flex-col gap-4 p-4">
@@ -95,6 +100,14 @@ export function WorthPanel({ worth }: { worth: Worth }) {
           }
         />
         {days.length < 2 && !history.isPending ? <p className="text-sm text-dim">{t('overview.historyComing')}</p> : null}
+        {partial.length > 0 ? (
+          <p className="text-sm text-dim">
+            {t('overview.partialDays', {
+              count: partial.length,
+              items: partialItems.map((item) => (item === 'portfolio' ? t('overview.portfolioDown') : item)).join(', '),
+            })}
+          </p>
+        ) : null}
       </div>
     </Panel>
   )

@@ -106,7 +106,7 @@ export function Accounts() {
                       <Fragment key={group.kind}>
                         <GroupRow
                           kind={group.kind}
-                          columns={2 + (anyHeld ? 1 : 0) + (currency ? 1 : 0)}
+                          hidden={(anyHeld ? 1 : 0) + (currency ? 1 : 0)}
                           first={at === 0}
                           last={at === groups.length - 1}
                           onMove={(by) => move.mutate(groupMoved(accounts.data ?? [], group.kind, by))}
@@ -211,7 +211,9 @@ function useMove(accounts: readonly Account[]) {
 
 interface GroupRowProps {
   kind: AccountKind
-  columns: number
+  /** The columns hidden on a phone: their cells are drawn hidden too, so the
+   * menu stands in the accounts' menu column at every width. */
+  hidden: number
   first: boolean
   last: boolean
   onMove: (by: -1 | 1) => void
@@ -220,14 +222,17 @@ interface GroupRowProps {
 
 /** A kind of account, heading its accounts, and the way to move all of them
  * up or down together. */
-function GroupRow({ kind, columns, first, last, onMove, busy }: GroupRowProps) {
+function GroupRow({ kind, hidden, first, last, onMove, busy }: GroupRowProps) {
   const { t } = useTranslation()
   const name = t(`accountKind.${kind}`)
   return (
     <TableRow className="bg-soft/50">
-      <TableCell colSpan={columns} className="py-1.5">
+      <TableCell colSpan={2} className="py-1.5">
         <span className="caption">{name}</span>
       </TableCell>
+      {Array.from({ length: hidden }, (_, at) => (
+        <TableCell key={at} className="hidden sm:table-cell" />
+      ))}
       <TableCell className="w-10 py-1">
         {first && last ? null : (
           <Menu>
