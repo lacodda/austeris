@@ -11,7 +11,8 @@ behind a single gateway.
 A service owns a module of the product: `identity` owns people and sessions,
 `market` owns instruments and their prices, `ledger` owns accounts, categories
 and entries, `imports` owns the documents read into them, `portfolio` owns
-trades and snapshots of what they add up to.
+trades and snapshots of what they add up to, `dashboard` owns what a person was
+worth day by day and the currency they read it in.
 Each one:
 
 - owns **its own schema** in the shared database, and never reads another
@@ -34,6 +35,13 @@ by `portfolio` the same way, as an entry it **keeps**: only it restates or takes
 it back, through `ledger.v1.RestateEntry` and `WithdrawEntry`, so the trade and
 its money never tell two stories (ADR 0015). Its positions are valued at
 `market.v1.GetPrices`, and its accounts' money at the ledger's rates.
+
+The dashboard is such a report: it owns no money, and adds up what a person
+has by asking the ledger for every account's balance (`ledger.v1.GetBalances`)
+and the portfolio for what the positions on them are worth
+(`portfolio.v1.GetWorth`, positions only, so the money beside them is counted
+once). It keeps a row per day of the result, so a history does not cost a
+year of valuations on every look (ADR 0020).
 
 A module can be switched off - `AUSTERIS_IMPORTS=off`, `AUSTERIS_PORTFOLIO=off` -
 and is then not started

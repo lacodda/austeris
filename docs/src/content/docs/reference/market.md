@@ -198,6 +198,20 @@ preferred source, which is the whole point of having a fallback.
 Removing a source binding stops the source being asked; it does not erase what
 it already told us. History outlives the binding.
 
+## Crypto closes, as the ledger's rates
+
+A wallet kept in BTC, or an exchange's cash in USDT, is money in a currency no
+central bank publishes, and the ledger adds an account into a total only at a
+rate it keeps. So the market hands each **ended day's** last crypto price - in
+UTC, the day a crypto market closes on - to the ledger as that day's rate,
+through `ledger.v1.RecordRates`: every day it has prices for once each time it
+starts, and the last week on every hourly refresh. Only closes: the ledger
+never replaces a rate it has for a day, and an intraday price would freeze the
+day at its first hour. A price said by hand reaches the ledger under the source
+`manual-price`; a ticker that is no currency code (`1INCH`) does not reach it.
+Stablecoins reach it the same way, so USDT is worth its dollars without anyone
+typing a rate. The refresh's answer counts them as `closes_handed_on`.
+
 ## Between services
 
 ```proto

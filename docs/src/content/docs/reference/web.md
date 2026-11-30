@@ -1,6 +1,6 @@
 ---
 title: Web interface
-description: The screens served at the root of every installation - recording from a phone, accounts, entries, exchanges, held payments, receipts, history and the trash.
+description: The screens served at the root of every installation - the overview, recording from a phone, accounts, entries, exchanges, held payments, receipts, history and the trash.
 ---
 
 Every installation serves its web interface at its own root: open
@@ -8,6 +8,33 @@ Every installation serves its web interface at its own root: open
 the same email and password the command line uses. The interface is compiled
 into the binary, so there is nothing else to install, and it can never be from
 another version than the server.
+
+## Overview
+
+The first screen: everything you have, less what you owe, in your currency
+([Dashboard](/austeris/reference/dashboard/)).
+
+- **Net worth**, what it is made of - assets and what is owed - and how far it
+  moved in thirty days, with a line of every day behind it for three months or
+  a year. A figure that is owed more than held carries a mark, not only a
+  colour; what has no rate or price is named under it.
+- **Since** the last day you looked: what came in, what went out, and how far
+  your worth moved - prices and rates included.
+- **Until payday**: say when you are next paid and what you expect, add the
+  bills due before it, and see what is free to spend each day. A bill due
+  before today or after payday is listed, struck through, and not counted.
+- **Money in and out** by month: what was spent and what was earned as two rows
+  of columns on one scale, a month with nothing recorded as a gap, and the last
+  three months as figures with what was left signed.
+- **Where it went**, this month, last month or twelve, by top-level category -
+  a child's money under its root - or by tag, each as an amount, a share and a
+  bar.
+- **Accounts** by kind, in the order you keep them; **Arrange** opens the
+  accounts screen.
+
+The currency in the corner is the one every total of yours is added up in -
+here, on the accounts screen, and in the history, which is worked out again in
+it.
 
 ## Record
 
@@ -54,8 +81,12 @@ which a reverse proxy in front of the gateway gives it.
 What every account holds today, as its bank would say it, and what that adds up
 to in one currency. The total names the currencies it could not convert and
 the ones it converted at an old rate, rather than quietly leaving them out.
-Pick the currency of the total in the corner; the choice is remembered in this
-browser.
+The currency of the total, chosen in the corner, is the one every total of
+yours is added up in, the overview's too.
+
+Accounts are listed by kind, in the order you keep them. An account's menu
+moves it up or down within its kind; a kind's menu moves the whole group, with
+all its accounts.
 
 **Available** appears when money is held: a card payment the bank has not
 posted yet is already gone from what can be spent, not yet from the balance.

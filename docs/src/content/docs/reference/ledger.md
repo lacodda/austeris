@@ -51,7 +51,19 @@ to five for money that is not a state's - an exchange's stablecoin, `USDT`,
 
 ### `GET /api/v1/ledger/accounts`
 
-Every account, open ones first.
+Every account, open ones first, in the order the person keeps them.
+
+### `PUT /api/v1/ledger/accounts/order`
+
+```json
+{ "ids": ["…", "…", "…"] }
+```
+
+Every account of the person's, open and closed, each once, first first; `400
+account.order_incomplete` otherwise, and nothing changes. A new account goes
+last. The list and the balances read in this order, and so do the groups of
+accounts the [dashboard](/austeris/reference/dashboard/) draws - one per kind,
+each where its first account stands, so moving a group is moving its accounts.
 
 ### `POST /api/v1/ledger/accounts`
 
@@ -818,6 +830,42 @@ entry with two tags counts under both. A [draft](#drafts)'s money counts by the
 way it went - spent when it arrived on the unsorted side, earned when it left
 it - and under `?by=category` it is that group with no `id`: what is not sorted
 yet.
+
+With `?currency=`, each group also says its money in that one currency:
+
+```json
+{ "id": "…", "name": "Food",
+  "amounts": [{ "currency": "PYG", "spent": "130000", "earned": "0" },
+              { "currency": "USD", "spent": "5", "earned": "0" }],
+  "converted": { "currency": "USD", "spent": "25", "earned": "0", "unconverted": ["BTC"] } }
+```
+
+Each line at the rate in force **on the day it happened** - 50 000 guaranies
+spent in September at September's rate, not today's: a year of spending
+converted at today's rate is a number nobody spent. A currency with no rate on a
+line's day is named in `unconverted` and left out of the sum, never counted as
+nothing; one converted at a rate older than a long weekend by its day is named
+in `stale`.
+
+### `GET /api/v1/ledger/cashflow`
+
+What was earned and spent in each month of a window:
+
+```json
+{ "from": "2025-12-01", "to": "2026-11-30", "currency": "USD", "months": [
+  { "month": "2025-12", "amounts": [] },
+  { "month": "2026-01", "amounts": [{ "currency": "PYG", "spent": "4100000", "earned": "9000000" }],
+    "converted": { "currency": "USD", "spent": "690.5", "earned": "1515.2" } }
+] }
+```
+
+`?from=` is the first of its month - eleven months before `?to=`'s when omitted,
+so a year is shown - and `?to=` the last day counted, today by default. Every
+month of the window is listed; one in which nothing was spent or earned has no
+amounts, which is not a month of zeroes and is drawn as a gap. The same lines as
+the totals, so the months of a year add up to its totals; `?tag=` and
+`?account=` narrow them, and `?currency=` converts as above. A window wider than
+120 months is `400 request.window_too_wide`.
 
 ## Exchanges
 

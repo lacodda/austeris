@@ -40,8 +40,9 @@ the money it could not convert instead of quietly leaving it out.
   step when it is changed or deleted. USDT on the exchange is money, valued at
   its rate; the coins are valued at the market's price, and a snapshot of any
   day is set beside now.
-- **Your whole picture.** Accounts and entries, assets and liabilities, loans
-  and deposits, and a portfolio of crypto and securities.
+- **Your whole picture, in one currency.** Everything you have less what you
+  owe, day by day - money at its rate, coins at their price - what changed
+  since you last looked, and what is free to spend each day until payday.
 - **A web interface inside the binary.** Accounts and their total, entries split
   across categories, exchanges and held payments - in English or Russian, served
   by the installation itself. On a phone it installs to the home screen and
