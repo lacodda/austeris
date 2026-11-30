@@ -9,13 +9,19 @@
 //! values money at, so each table recorded here is also handed to it over its
 //! contract (ADR 0009). The ledger never asks for them - the core knows no
 //! module - which is why this side pushes.
+//!
+//! So do the days crypto closed at. A wallet kept in BTC, or an exchange's cash
+//! in USDT, is an account in a currency no central bank publishes, and the
+//! ledger can add it into a total only at a rate it keeps. Each ended day's
+//! last price becomes that day's rate (ADR 0020): a close, never an intraday
+//! price, because a rate the ledger has recorded for a day is never replaced.
 
 use std::time::Duration;
 
 use anyhow::{Context, Result};
 use austeris_proto::ledger::v1::ledger_service_client::LedgerServiceClient;
 use austeris_proto::ledger::v1::{Rate, RecordRatesRequest};
-use chrono::{NaiveDate, NaiveTime, Utc};
+use chrono::{Days, NaiveDate, NaiveTime, Utc};
 use serde::Serialize;
 use sqlx::PgPool;
 use tonic::transport::{Channel, Endpoint};
@@ -144,6 +150,90 @@ impl Ledger {
         let response = self.client.clone().record_rates(request).await.context("handing rates to the ledger")?;
         Ok(response.into_inner().recorded)
     }
+
+    /// Hands days crypto closed at to the ledger as those days' rates;
+    /// returns how many it did not have.
+    ///
+    /// One request per source, in parts small enough for any message limit: a
+    /// first hand-over carries every day the market has prices for.
+    async fn record_closes(&self, closes: &[repository::Close]) -> Result<u32> {
+        let mut sources: Vec<&str> = closes.iter().map(|close| close.source.as_str()).collect();
+        sources.sort_unstable();
+        sources.dedup();
+        let mut recorded = 0;
+        for source in sources {
+            let rates: Vec<Rate> = closes
+                .iter()
+                .filter(|close| close.source == source)
+                .map(|close| Rate {
+                    base: close.symbol.to_ascii_uppercase(),
+                    quote: close.quote_currency.clone(),
+                    on_date: close.on_date.to_string(),
+                    rate: close.price.normalize().to_string(),
+                })
+                .collect();
+            for part in rates.chunks(CLOSES_PER_REQUEST) {
+                let request = RecordRatesRequest {
+                    source: rate_source(source),
+                    rates: part.to_vec(),
+                };
+                let response = self.client.clone().record_rates(request).await.context("handing closes to the ledger")?;
+                recorded += response.into_inner().recorded;
+            }
+        }
+        Ok(recorded)
+    }
+}
+
+/// How many rates go in one request to the ledger.
+const CLOSES_PER_REQUEST: usize = 1000;
+
+/// How many ended days each refresh hands on again.
+///
+/// A week: a price said by hand for last Tuesday reaches the ledger with the
+/// next refresh, and a market that was down for a few days catches up. Handing
+/// on a day the ledger already has costs nothing - it keeps the first rate it
+/// was given. Further back is handed on once, when the service starts.
+pub const CLOSES_AGAIN_DAYS: u64 = 7;
+
+/// The name a close is recorded under in the ledger.
+///
+/// A source's own name, except a price someone said by hand: in the ledger
+/// `manual` is a rate a person typed there, kept by other rules, and a module
+/// may not record under it.
+fn rate_source(source: &str) -> String {
+    if source.eq_ignore_ascii_case("manual") {
+        "manual-price".to_owned()
+    } else {
+        source.to_owned()
+    }
+}
+
+/// Whether a ticker is also a currency code the ledger keeps money in: three
+/// to five letters, as `BTC`, `USDT` and `FDUSD` are and `1INCH` is not.
+fn is_currency(symbol: &str) -> bool {
+    (3..=5).contains(&symbol.len()) && symbol.chars().all(|c| c.is_ascii_alphabetic())
+}
+
+/// Hands every day crypto closed at since `from` - every day there are prices
+/// for, when `None` - to the ledger; returns how many rates it did not have.
+///
+/// # Errors
+///
+/// Returns an error when the closes cannot be read here, or the ledger does
+/// not take them.
+pub async fn hand_on_closes(pool: &PgPool, ledger: &Ledger, from: Option<NaiveDate>) -> Result<u32> {
+    let today = Utc::now().date_naive();
+    let closes: Vec<repository::Close> = repository::crypto_closes(pool, from, today)
+        .await?
+        .into_iter()
+        .filter(|close| is_currency(&close.symbol) && !close.symbol.eq_ignore_ascii_case(&close.quote_currency))
+        .filter(|close| close.price > rust_decimal::Decimal::ZERO)
+        .collect();
+    if closes.is_empty() {
+        return Ok(0);
+    }
+    ledger.record_closes(&closes).await
 }
 
 /// A source that was asked and did not answer.
@@ -171,6 +261,9 @@ pub struct Refreshed {
     pub skipped: Vec<String>,
     /// How many official rates the ledger did not have until now.
     pub rates_handed_on: u32,
+    /// How many days crypto closed at the ledger did not have until now, of
+    /// the last [`CLOSES_AGAIN_DAYS`].
+    pub closes_handed_on: u32,
 }
 
 impl Refreshed {
@@ -236,6 +329,14 @@ pub async fn run(pool: &PgPool, sources: &Sources, ledger: Option<&Ledger>, on: 
                 Ok(recorded) => refreshed.rates_handed_on += recorded,
                 Err(error) => refreshed.failed("ledger", &error),
             }
+        }
+    }
+
+    if let Some(ledger) = ledger {
+        let from = Utc::now().date_naive() - Days::new(CLOSES_AGAIN_DAYS);
+        match hand_on_closes(pool, ledger, Some(from)).await {
+            Ok(recorded) => refreshed.closes_handed_on = recorded,
+            Err(error) => refreshed.failed("ledger", &error),
         }
     }
 
@@ -318,6 +419,14 @@ pub async fn every_hour(pool: PgPool, sources: std::sync::Arc<Sources>, ledger: 
     // Long enough for a process running every service to have its listeners
     // up, so the first hand-over to the ledger is not a failure by timing.
     tokio::time::sleep(Duration::from_secs(10)).await;
+    // Every day there are prices for, once per start: the ledger may be new,
+    // or older than the days the market has been collecting.
+    if let Some(ledger) = &ledger {
+        match hand_on_closes(&pool, ledger, None).await {
+            Ok(recorded) => tracing::info!(recorded, "crypto closes handed to the ledger"),
+            Err(error) => tracing::error!(error = format!("{error:#}"), "handing crypto closes to the ledger failed"),
+        }
+    }
     let mut ticks = tokio::time::interval(EVERY);
     loop {
         ticks.tick().await;
@@ -327,6 +436,7 @@ pub async fn every_hour(pool: PgPool, sources: std::sync::Arc<Sources>, ledger: 
                 sources = refreshed.sources.join(", "),
                 failed = refreshed.failed.len(),
                 rates_handed_on = refreshed.rates_handed_on,
+                closes_handed_on = refreshed.closes_handed_on,
                 "prices refreshed"
             ),
             Err(error) => tracing::error!(error = format!("{error:#}"), "refreshing prices failed"),

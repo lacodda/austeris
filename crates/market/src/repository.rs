@@ -295,3 +295,50 @@ pub async fn price_history(pool: &PgPool, instrument_id: Uuid, quote_currency: &
     .await
     .context("reading a price history")
 }
+
+/// What a crypto instrument closed at on a day: the last price observed before
+/// the day ended, in UTC - the day a crypto market closes on.
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+pub struct Close {
+    /// The instrument's ticker, which is also the currency code an account in
+    /// it is kept in: `BTC`, `USDT`.
+    pub symbol: String,
+    /// What it is quoted in.
+    pub quote_currency: String,
+    /// The day it closed.
+    pub on_date: chrono::NaiveDate,
+    /// The last price of that day.
+    pub price: rust_decimal::Decimal,
+    /// Who said it.
+    pub source: String,
+}
+
+/// The close of every crypto instrument on every day from `from` up to the day
+/// before `until`, oldest first; every day with prices when `from` is `None`.
+///
+/// The best-ranked source's last observation of the day, by the rule
+/// [`price_at`] applies. Only days that have ended: today's last price is not
+/// a close until midnight.
+///
+/// # Errors
+///
+/// Returns an error when the query fails.
+pub async fn crypto_closes(pool: &PgPool, from: Option<chrono::NaiveDate>, until: chrono::NaiveDate) -> Result<Vec<Close>> {
+    sqlx::query_as(
+        "SELECT DISTINCT ON (p.instrument_id, p.quote_currency, (p.observed_at AT TIME ZONE 'UTC')::date)
+                i.symbol, p.quote_currency, (p.observed_at AT TIME ZONE 'UTC')::date AS on_date, p.price, p.source
+           FROM prices p
+           JOIN instruments i ON i.id = p.instrument_id
+           LEFT JOIN instrument_sources s ON s.instrument_id = p.instrument_id AND s.source = p.source
+          WHERE i.kind = 'crypto'
+            AND ($1::date IS NULL OR p.observed_at >= ($1::date)::timestamp AT TIME ZONE 'UTC')
+            AND p.observed_at < ($2::date)::timestamp AT TIME ZONE 'UTC'
+          ORDER BY p.instrument_id, p.quote_currency, (p.observed_at AT TIME ZONE 'UTC')::date,
+                   p.observed_at DESC, COALESCE(s.priority, 2147483647) ASC, p.source ASC",
+    )
+    .bind(from)
+    .bind(until)
+    .fetch_all(pool)
+    .await
+    .context("reading the days crypto closed at")
+}

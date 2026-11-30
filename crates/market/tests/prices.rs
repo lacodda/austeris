@@ -566,6 +566,77 @@ async fn a_refresh_records_each_central_banks_table_and_hands_it_to_the_ledger()
 }
 
 #[tokio::test]
+async fn each_ended_day_a_coin_closed_at_is_handed_to_the_ledger_as_that_days_rate() {
+    let Some(pool) = pool("test_market_crypto_closes").await else { return };
+    let btc = repository::upsert_instrument(&pool, Kind::Crypto, "BTC", "Bitcoin", Some(8)).await.unwrap();
+    let usdt = repository::upsert_instrument(&pool, Kind::Crypto, "USDT", "Tether", Some(6)).await.unwrap();
+    // A ticker that is no currency code: nothing an account can be kept in.
+    let inch = repository::upsert_instrument(&pool, Kind::Crypto, "1INCH", "1inch", Some(18)).await.unwrap();
+    let today = Utc::now().date_naive();
+    let at = |days_ago: u64, hour: u32| (today - chrono::Days::new(days_ago)).and_hms_opt(hour, 0, 0).unwrap().and_utc();
+    for (instrument, when, price, source) in [
+        (btc.id, at(2, 9), "60000", "coinmarketcap"),
+        (btc.id, at(2, 23), "61000", "coinmarketcap"),
+        (btc.id, at(1, 12), "62000", "coinmarketcap"),
+        // Said by hand later the same day: the last word of the day is the close.
+        (btc.id, at(1, 22), "62500", "manual"),
+        (usdt.id, at(1, 10), "0.9998", "coinmarketcap"),
+        (inch.id, at(1, 10), "0.31", "coinmarketcap"),
+    ] {
+        repository::record_price(&pool, instrument, "USD", when, decimal(price), source).await.unwrap();
+    }
+    // Today has not closed: its last price so far is no day's rate.
+    repository::record_price(&pool, btc.id, "USD", Utc::now(), decimal("63000"), "coinmarketcap")
+        .await
+        .unwrap();
+    let (ledger, heard) = listening_ledger().await;
+
+    let handed = refresh::hand_on_closes(&pool, &ledger, None).await.expect("handing on");
+    assert_eq!(handed, 3);
+    let heard = heard.0.lock().unwrap().clone();
+    let rates: Vec<(String, String, String, String, String)> = heard
+        .iter()
+        .flat_map(|request| {
+            request.rates.iter().map(|rate| {
+                (
+                    request.source.clone(),
+                    rate.base.clone(),
+                    rate.quote.clone(),
+                    rate.on_date.clone(),
+                    rate.rate.clone(),
+                )
+            })
+        })
+        .collect();
+    let day = |days_ago: u64| (today - chrono::Days::new(days_ago)).to_string();
+    let expected = [
+        ("coinmarketcap", "BTC", "USD", day(2), "61000"),
+        ("coinmarketcap", "USDT", "USD", day(1), "0.9998"),
+        // A price said by hand goes to the ledger under a name of its own:
+        // there `manual` is what a person typed into the books.
+        ("manual-price", "BTC", "USD", day(1), "62500"),
+    ];
+    for (source, base, quote, on, rate) in expected {
+        assert!(
+            rates
+                .iter()
+                .any(|r| (r.0.as_str(), r.1.as_str(), r.2.as_str(), r.3.as_str(), r.4.as_str()) == (source, base, quote, on.as_str(), rate)),
+            "{source} {base}->{quote} on {on} at {rate} was not handed on: {rates:?}"
+        );
+    }
+    assert!(rates.iter().all(|r| r.3 != today.to_string()), "today was handed on: {rates:?}");
+    assert!(rates.iter().all(|r| r.1 != "1INCH"), "a ticker that is no currency was handed on: {rates:?}");
+
+    // A window hands on only the days in it.
+    let (ledger, heard) = listening_ledger().await;
+    refresh::hand_on_closes(&pool, &ledger, Some(today - chrono::Days::new(1)))
+        .await
+        .expect("handing on");
+    let heard = heard.0.lock().unwrap().clone();
+    assert!(heard.iter().flat_map(|request| &request.rates).all(|rate| rate.on_date == day(1)), "{heard:?}");
+}
+
+#[tokio::test]
 async fn a_bank_that_is_down_costs_its_own_rates_and_is_named() {
     let Some(pool) = pool("test_market_fx_down").await else { return };
     let url = banks(false).await;
