@@ -151,7 +151,7 @@ message ListAccountsRequest {
 }
 
 message ListAccountsResponse {
-  // Open ones first, by kind and name.
+  // Open ones first, in the order the person keeps them.
   repeated Account accounts = 1;
 }
 

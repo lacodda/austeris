@@ -349,6 +349,8 @@ codes! {
     RequestRateLimited = "request.rate_limited",
     /// A window that ends before it starts. Params: `from`, `to`.
     RequestBackwardsWindow = "request.backwards_window",
+    /// A window wider than the endpoint answers for. Params: `months`, `max`.
+    RequestWindowTooWide = "request.window_too_wide",
 
     /// A module the gateway reaches for did not answer. Params: `module`.
     ModuleNotAnswering = "module.not_answering",
@@ -371,6 +373,9 @@ codes! {
     AccountNameRequired = "account.name_required",
     /// The person has an account by that name.
     AccountNameTaken = "account.name_taken",
+    /// An order of accounts does not name every account of the person's,
+    /// each once.
+    AccountOrderIncomplete = "account.order_incomplete",
     /// The person has no such category.
     CategoryNotFound = "category.not_found",
     /// A category was sent with no name.

@@ -364,6 +364,53 @@ pub struct Group {
     pub name: Option<String>,
     /// One per currency the group's money moved in, never added across them.
     pub amounts: Vec<Flowed>,
+    /// The same money in one currency, when one was asked for: each line at
+    /// the rate of its own day, never today's rate on last year's money.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub converted: Option<Converted>,
+}
+
+/// What was spent and earned, in one currency, each line at the rate in force
+/// on the day it happened.
+///
+/// A guarani spent in March is worth what a guarani was worth in March: a
+/// year of spending converted at today's rate is a number nobody spent.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct Converted {
+    /// What it is in.
+    pub currency: String,
+    /// What was spent, converted.
+    #[serde(with = "rust_decimal::serde::str")]
+    #[schema(value_type = String, example = "212.40")]
+    pub spent: Decimal,
+    /// What was earned, converted.
+    #[serde(with = "rust_decimal::serde::str")]
+    #[schema(value_type = String, example = "1500")]
+    pub earned: Decimal,
+    /// Currencies some of whose lines had no rate on their day, and so are
+    /// *not* in `spent` and `earned`. Named rather than dropped: a total that
+    /// silently leaves money out looks like an answer.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unconverted: Vec<String>,
+    /// Currencies some of whose lines were converted at a rate older than a
+    /// long weekend by their day.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stale: Vec<String>,
+}
+
+/// What was spent and earned in one calendar month.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct Month {
+    /// The month, as `YYYY-MM`.
+    #[schema(example = "2026-11")]
+    pub month: String,
+    /// One per currency money moved in; empty for a month in which nothing
+    /// was spent or earned - which is not the same as a month of zeroes, and
+    /// is drawn as a gap.
+    pub amounts: Vec<Flowed>,
+    /// The same in one currency, when one was asked for.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub converted: Option<Converted>,
 }
 
 /// What was spent and earned in one currency.

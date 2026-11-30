@@ -50,7 +50,7 @@ macro_rules! header_select {
     };
 }
 
-/// Every account a person has, open ones first.
+/// Every account a person has, open ones first, in the order they keep them.
 ///
 /// # Errors
 ///
@@ -59,12 +59,45 @@ pub async fn accounts(pool: &PgPool, owner_id: Uuid) -> Result<Vec<Account>> {
     sqlx::query_as(
         "SELECT id, kind, name, currency, opening_balance, closed_at
          FROM accounts WHERE owner_id = $1
-         ORDER BY closed_at NULLS FIRST, kind, lower(name)",
+         ORDER BY closed_at NULLS FIRST, position, lower(name), id",
     )
     .bind(owner_id)
     .fetch_all(pool)
     .await
     .context("listing accounts")
+}
+
+/// Puts a person's accounts in the order given: every one of theirs, open or
+/// closed, each once. `false`, and nothing changed, when the ids are not that.
+///
+/// # Errors
+///
+/// Returns an error when the write fails.
+pub async fn order_accounts(pool: &PgPool, owner_id: Uuid, ids: &[Uuid]) -> Result<bool> {
+    let mut transaction = pool.begin().await.context("opening a transaction")?;
+    let mut theirs: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM accounts WHERE owner_id = $1 FOR UPDATE")
+        .bind(owner_id)
+        .fetch_all(&mut *transaction)
+        .await
+        .context("reading the accounts to order")?;
+    let mut given = ids.to_vec();
+    theirs.sort_unstable();
+    given.sort_unstable();
+    if theirs != given {
+        return Ok(false);
+    }
+    sqlx::query(
+        "UPDATE accounts a SET position = o.position - 1, updated_at = now()
+           FROM unnest($2::uuid[]) WITH ORDINALITY AS o(id, position)
+          WHERE a.owner_id = $1 AND a.id = o.id",
+    )
+    .bind(owner_id)
+    .bind(ids)
+    .execute(&mut *transaction)
+    .await
+    .context("ordering accounts")?;
+    transaction.commit().await.context("ordering accounts")?;
+    Ok(true)
 }
 
 /// One account, if it is this person's.
@@ -1468,7 +1501,7 @@ pub async fn balances(pool: &PgPool, owner_id: Uuid, as_of: NaiveDate) -> Result
            LEFT JOIN entries e ON e.id = l.entry_id
           WHERE a.owner_id = $1
           GROUP BY a.id, a.name, a.currency, a.opening_balance
-          ORDER BY a.kind, lower(a.name)",
+          ORDER BY a.position, lower(a.name), a.id",
     )
     .bind(owner_id)
     .bind(as_of)
@@ -1540,22 +1573,36 @@ pub struct ObservedRate {
 ///
 /// Returns an error when the write fails.
 pub async fn record_observed_rates(pool: &PgPool, source: &str, rates: &[ObservedRate]) -> Result<u64> {
-    let mut recorded = 0;
+    // One statement for the lot: a market handing on every day its crypto
+    // closed at sends thousands, and a round trip each is minutes on a Pi.
+    // A pair and day sent twice in one call is kept once, as the first.
+    let mut seen = std::collections::HashSet::new();
+    let mut bases = Vec::with_capacity(rates.len());
+    let mut quotes = Vec::with_capacity(rates.len());
+    let mut days = Vec::with_capacity(rates.len());
+    let mut values = Vec::with_capacity(rates.len());
     for rate in rates {
-        recorded += sqlx::query(
-            "INSERT INTO exchange_rates (base_currency, quote_currency, on_date, rate, source) VALUES ($1, $2, $3, $4, $5)
-             ON CONFLICT (base_currency, quote_currency, on_date) DO NOTHING",
-        )
-        .bind(&rate.base)
-        .bind(&rate.quote)
-        .bind(rate.on_date)
-        .bind(rate.rate)
-        .bind(source)
-        .execute(pool)
-        .await
-        .context("recording a source's exchange rate")?
-        .rows_affected();
+        if seen.insert((rate.base.as_str(), rate.quote.as_str(), rate.on_date)) {
+            bases.push(rate.base.as_str());
+            quotes.push(rate.quote.as_str());
+            days.push(rate.on_date);
+            values.push(rate.rate);
+        }
     }
+    let recorded = sqlx::query(
+        "INSERT INTO exchange_rates (base_currency, quote_currency, on_date, rate, source)
+         SELECT base, quote, on_date, rate, $5 FROM unnest($1::text[], $2::text[], $3::date[], $4::numeric[]) AS r(base, quote, on_date, rate)
+         ON CONFLICT (base_currency, quote_currency, on_date) DO NOTHING",
+    )
+    .bind(&bases)
+    .bind(&quotes)
+    .bind(&days)
+    .bind(&values)
+    .bind(source)
+    .execute(pool)
+    .await
+    .context("recording a source's exchange rates")?
+    .rows_affected();
     Ok(recorded)
 }
 
@@ -1613,6 +1660,86 @@ pub async fn rate_at(pool: &PgPool, base: &str, quote: &str, on_date: NaiveDate)
     .context("reading exchange rates")?;
 
     Ok(best_rate(&known, base, quote))
+}
+
+/// Every rate that could answer for a set of currencies into one, on any day
+/// of a window - loaded once, for converting a year of lines at the rate of
+/// each one's day without a query per day.
+///
+/// Answers exactly as [`rate_at`] would on each day: the newest rate not after
+/// it, as stated, inverted or through a third currency.
+#[derive(Debug, Default)]
+pub struct RateBook {
+    /// Each pair's rates, oldest first.
+    pairs: HashMap<(String, String), Vec<ExchangeRate>>,
+}
+
+impl RateBook {
+    /// The rates touching `currencies` or `into` on the days `from` to `to`,
+    /// and the newest of each pair before `from`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the query fails.
+    pub async fn load(pool: &PgPool, currencies: &[String], into: &str, from: NaiveDate, to: NaiveDate) -> Result<Self> {
+        let mut touching: Vec<String> = currencies.to_vec();
+        touching.push(into.to_owned());
+        touching.sort_unstable();
+        touching.dedup();
+        let rows: Vec<ExchangeRate> = sqlx::query_as(
+            "(SELECT base_currency, quote_currency, on_date, rate, source FROM exchange_rates
+               WHERE (base_currency = ANY($1) OR quote_currency = ANY($1)) AND on_date BETWEEN $2 AND $3)
+             UNION ALL
+             (SELECT DISTINCT ON (base_currency, quote_currency) base_currency, quote_currency, on_date, rate, source
+                FROM exchange_rates
+               WHERE (base_currency = ANY($1) OR quote_currency = ANY($1)) AND on_date < $2
+               ORDER BY base_currency, quote_currency, on_date DESC)",
+        )
+        .bind(&touching)
+        .bind(from)
+        .bind(to)
+        .fetch_all(pool)
+        .await
+        .context("reading exchange rates for a window")?;
+
+        let mut pairs: HashMap<(String, String), Vec<ExchangeRate>> = HashMap::new();
+        for rate in rows {
+            pairs.entry((rate.base_currency.clone(), rate.quote_currency.clone())).or_default().push(rate);
+        }
+        for rates in pairs.values_mut() {
+            rates.sort_by_key(|rate| rate.on_date);
+        }
+        Ok(Self { pairs })
+    }
+
+    /// The rate for `base` into `quote` in force on `on`, with its age.
+    #[must_use]
+    pub fn rate(&self, base: &str, quote: &str, on: NaiveDate) -> Option<RateInForce> {
+        if base.eq_ignore_ascii_case(quote) {
+            return Some(RateInForce::new(
+                ExchangeRate {
+                    base_currency: base.to_owned(),
+                    quote_currency: quote.to_owned(),
+                    on_date: on,
+                    rate: Decimal::ONE,
+                    source: "identity".to_owned(),
+                },
+                on,
+            ));
+        }
+        // What `rate_at` reads for the day: the newest rate of every pair
+        // touching either currency, not after it.
+        let known: Vec<ExchangeRate> = self
+            .pairs
+            .iter()
+            .filter(|((from, to), _)| [from.as_str(), to.as_str()].iter().any(|currency| *currency == base || *currency == quote))
+            .filter_map(|(_, rates)| {
+                let upto = rates.partition_point(|rate| rate.on_date <= on);
+                upto.checked_sub(1).and_then(|last| rates.get(last)).cloned()
+            })
+            .collect();
+        best_rate(&known, base, quote).map(|rate| RateInForce::new(rate, on))
+    }
 }
 
 /// Picks the answer for `base` into `quote` out of the rates known.

@@ -345,7 +345,8 @@
       "not_json": "That request was not sent as JSON.",
       "no_such_endpoint": "Nothing answers at that address.",
       "rate_limited": "Too many requests; wait a moment and try again.",
-      "backwards_window": "The window ends on {{to}}, before it starts on {{from}}."
+      "backwards_window": "The window ends on {{to}}, before it starts on {{from}}.",
+      "window_too_wide": "A window of {{months}} months is wider than the {{max}} one view shows."
     },
     "module": {
       "switched_off": "This part of austeris is switched off on this installation.",
@@ -423,7 +424,8 @@
     "account": {
       "not_found": "There is no such account.",
       "name_required": "An account needs a name.",
-      "name_taken": "You already have an account by that name."
+      "name_taken": "You already have an account by that name.",
+      "order_incomplete": "An order names every account of yours, each once."
     },
     "category": {
       "not_found": "You have no such category.",

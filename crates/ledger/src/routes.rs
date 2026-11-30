@@ -18,9 +18,9 @@ use uuid::Uuid;
 
 use crate::exchange::{self, Money, Summary};
 use crate::model::{
-    Account, AccountKind, Attachment, Balance, Category, Counterparty, CounterpartyKind, CounterpartyRef, Entry, EntryField, EntryStatus, ExchangeRate, Flow,
-    Flowed, Group, GroupBy, Line, LineSide, Place, Purpose, RateInForce, Revision, RevisionAction, Tag, Template, Trash, TrashedAttachment, TrashedEntry, Who,
-    WhoKind,
+    Account, AccountKind, Attachment, Balance, Category, Converted, Counterparty, CounterpartyKind, CounterpartyRef, Entry, EntryField, EntryStatus,
+    ExchangeRate, Flow, Flowed, Group, GroupBy, Line, LineSide, Month, Place, Purpose, RateInForce, Revision, RevisionAction, Tag, Template, Trash,
+    TrashedAttachment, TrashedEntry, Who, WhoKind,
 };
 use crate::repository::{CounterpartyChoice, EntryFilter, KeptEntry, NewEntry, NewLine, NewPlace, PossibleDuplicate, Side};
 use crate::{MIGRATOR, attachment, balance, country, parse, repository};
@@ -39,6 +39,7 @@ pub fn router(pool: PgPool) -> Router {
     Router::new()
         .merge(health::routes(Some(health::Readiness::new(pool.clone(), &MIGRATOR))))
         .route("/ledger/accounts", get(list_accounts).post(create_account))
+        .route("/ledger/accounts/order", put(order_accounts))
         .route("/ledger/accounts/{id}", get(read_account))
         .route("/ledger/accounts/{id}/close", post(close_account))
         .route("/ledger/categories", get(list_categories).post(create_category))
@@ -69,6 +70,7 @@ pub fn router(pool: PgPool) -> Router {
         .route("/ledger/exchanges", post(exchange))
         .route("/ledger/balances", get(balances))
         .route("/ledger/totals", get(details::totals))
+        .route("/ledger/cashflow", get(details::cashflow))
         .route("/ledger/counterparties", get(details::list_counterparties).post(details::create_counterparty))
         .route(
             "/ledger/counterparties/{id}",
@@ -185,6 +187,40 @@ async fn close_account(State(pool): State<PgPool>, caller: Caller, Path(id): Pat
         .await?
         .map(Json)
         .ok_or_else(|| AppError::not_found(Code::AccountNotFound, anyhow::anyhow!("no such account")))
+}
+
+/// The order a person keeps their accounts in.
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
+pub struct AccountOrder {
+    /// Every account of the person's, open and closed, each once, first
+    /// first.
+    pub ids: Vec<Uuid>,
+}
+
+/// Puts the accounts in the order the person keeps them.
+///
+/// The list of accounts reads in it, and so do their groups - one per kind,
+/// each where its first account is: moving the crypto wallets above the cash
+/// is moving the group.
+#[utoipa::path(
+    put,
+    path = "/api/v1/ledger/accounts/order",
+    tag = "ledger",
+    request_body = AccountOrder,
+    responses(
+        (status = 204, description = "Ordered"),
+        (status = 400, description = "The ids are not every account of yours, each once", body = austeris_common::error::ErrorBody),
+    ),
+)]
+async fn order_accounts(State(pool): State<PgPool>, caller: Caller, Json(order): Json<AccountOrder>) -> AppResult<StatusCode> {
+    if repository::order_accounts(&pool, caller.id(), &order.ids).await? {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(AppError::bad_request(
+            Code::AccountOrderIncomplete,
+            anyhow::anyhow!("an order names every account of yours, each once"),
+        ))
+    }
 }
 
 /// What creating a category carries.
@@ -1042,6 +1078,7 @@ const RESTRICT_VIOLATION: &str = "23001";
         read_account,
         create_account,
         close_account,
+        order_accounts,
         list_categories,
         create_category,
         list_entries,
@@ -1072,6 +1109,7 @@ const RESTRICT_VIOLATION: &str = "23001";
         exchange,
         balances,
         details::totals,
+        details::cashflow,
         details::list_counterparties,
         details::read_counterparty,
         details::create_counterparty,
@@ -1125,6 +1163,7 @@ const RESTRICT_VIOLATION: &str = "23001";
         exchange::DealRate,
         exchange::NoFee,
         NewAccount,
+        AccountOrder,
         Closing,
         NewCategory,
         NewEntryBody,
@@ -1146,6 +1185,7 @@ const RESTRICT_VIOLATION: &str = "23001";
         details::CounterpartyPatch,
         details::TagRename,
         details::Totals,
+        details::Cashflow,
         sorting::Unsorted,
         sorting::BatchBody,
         sorting::MoveBody,
@@ -1156,6 +1196,8 @@ const RESTRICT_VIOLATION: &str = "23001";
         GroupBy,
         Group,
         Flowed,
+        Converted,
+        Month,
     )),
     tags((name = "ledger", description = "Accounts, categories, the movements between them, who, where and which labels each one was, the files kept with them, what happened to each, and the trash")),
 )]

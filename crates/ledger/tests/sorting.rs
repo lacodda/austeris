@@ -226,7 +226,7 @@ async fn a_draft_is_recorded_without_a_category_and_counted_until_it_is_sorted()
 
     // Its money is spending all the same, under the group of what is not
     // sorted yet: a month of drafts is not a month in which nothing was spent.
-    let groups = repository::totals(&pool, books.owner, GroupBy::Category, &TotalsFilter::default())
+    let groups = repository::totals(&pool, books.owner, GroupBy::Category, &TotalsFilter::default(), None)
         .await
         .expect("totals");
     let unsorted = groups.iter().find(|group| group.id.is_none()).expect("the unsorted group");
