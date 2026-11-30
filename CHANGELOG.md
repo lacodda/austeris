@@ -2,6 +2,32 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.18.0] - 2026-11-30
+
+### Bug Fixes
+- Answer no portfolio without an async that waits on nothing
+- Give the payday panel the width when nothing came since
+- Forward a service's bare prefix without a slash after it
+- Fit twelve months to a phone, and say what a dipped day left out
+
+### Build
+- Take dowel-ui 1.2, whose Button keeps a close's type
+- Take url 2.5.9 and the rest of the latest
+
+### Dependencies
+- State the versions the lock already takes
+
+### Documentation
+- Say what a person is worth, and how the overview reads it
+- Say what v0.18 adds
+
+### Features
+- Hand the ledger the day each coin closed at as its rate
+- Money in one currency at each day's rate, months of it, accounts in order
+- A service that adds up everything a person has, day by day
+- Open on an overview of everything, in one currency
+- Austeris summary writes a month of money as a note
+
 ## [0.17.0] - 2026-11-20
 
 ### Breaking Changes
