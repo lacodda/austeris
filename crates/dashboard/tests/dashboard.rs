@@ -291,8 +291,8 @@ async fn a_person_is_worth_their_money_and_their_positions_less_what_they_owe() 
 struct Down;
 
 impl Portfolio for Down {
-    async fn worth(&self, _owner: Uuid, _on: Option<NaiveDate>, _currency: &str) -> Result<Vec<Positions>, Status> {
-        Err(Status::unavailable("down for the test"))
+    fn worth(&self, _owner: Uuid, _on: Option<NaiveDate>, _currency: &str) -> impl Future<Output = Result<Vec<Positions>, Status>> + Send {
+        std::future::ready(Err(Status::unavailable("down for the test")))
     }
 }
 

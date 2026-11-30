@@ -53,10 +53,23 @@ fn workspace_version() -> String {
 /// Every crate in the workspace, by its directory.
 fn member_manifests() -> Vec<(String, String)> {
     let workspace = read("Cargo.toml");
-    let members = workspace
+    // From `members` to the bracket that closes it, on one line or several.
+    let start = workspace
         .lines()
-        .find(|l| l.trim_start().starts_with("members"))
+        .position(|l| l.trim_start().starts_with("members"))
         .expect("the workspace manifest has no members list");
+    let members: String = workspace
+        .lines()
+        .skip(start)
+        .scan(false, |closed, line| {
+            if *closed {
+                return None;
+            }
+            *closed = line.contains(']');
+            Some(line)
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
 
     members
         .split('"')

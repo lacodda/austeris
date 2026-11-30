@@ -204,8 +204,8 @@ impl<T: PortfolioService> Portfolio for Local<T> {
 pub struct NoPortfolio;
 
 impl Portfolio for NoPortfolio {
-    async fn worth(&self, _owner: Uuid, _on: Option<NaiveDate>, _currency: &str) -> Result<Vec<Positions>, Status> {
-        Ok(Vec::new())
+    fn worth(&self, _owner: Uuid, _on: Option<NaiveDate>, _currency: &str) -> impl Future<Output = Result<Vec<Positions>, Status>> + Send {
+        std::future::ready(Ok(Vec::new()))
     }
 }
 
