@@ -63,13 +63,38 @@ export function TableScroll({ className, ...props }: HTMLAttributes<HTMLDivEleme
 }
 
 export interface TableHeadProps extends HTMLAttributes<HTMLTableSectionElement> {
-  /** Keep the heading in view while the body scrolls under it.
+  /** Keep the heading in view while the body scrolls under it, with a hairline
+   * under it that moves with it.
    *
    * Off by default. A sticky heading needs a container with a height to stick
    * inside; switched on by default it would silently do nothing in the common
    * case - a table that scrolls with the page - and look broken in the other. */
   sticky?: boolean
 }
+
+/*
+ * The hairline under a sticky heading is drawn by its cells, not by its row.
+ *
+ * Under `border-collapse` a row's border is not the row's: it belongs to the
+ * table's grid of borders, which stays where the table laid it out. The
+ * heading's cells stick and the line under them does not - it scrolls away
+ * with the first row, and the rows then slide under a heading with no edge.
+ * kilna drew `border-b border-line` on its heading row and watched it go.
+ *
+ * So a sticky heading clears every border its rows carry and paints the line
+ * at the foot of each cell instead, where it travels with the cell. It is a
+ * background image rather than a shadow or a border: a held corner cell sets
+ * its own ground colour and often a shadow of its own, and neither of those
+ * is touched by an image under them both - the line stays under a cell that
+ * paints its own colour, and a cell's shadow is still its own.
+ */
+const stuckHairline = [
+  '[&_tr]:border-b-0',
+  '[&_th]:[background-image:linear-gradient(var(--color-line),var(--color-line))]',
+  '[&_th]:[background-size:100%_1px]',
+  '[&_th]:[background-position:bottom]',
+  '[&_th]:[background-repeat:no-repeat]',
+]
 
 export function TableHead({ sticky = false, className, ...props }: TableHeadProps) {
   return (
@@ -81,7 +106,7 @@ export function TableHead({ sticky = false, className, ...props }: TableHeadProp
         // layer is read from the variable, because the ladder is not a
         // Tailwind namespace: `z-sticky` compiled to nothing, and the body's
         // pinned cells slid over the heading.
-        sticky && 'sticky top-0 [z-index:var(--z-sticky)] bg-bg',
+        sticky && ['sticky top-0 [z-index:var(--z-sticky)] bg-bg', ...stuckHairline],
         className,
       )}
       {...props}
@@ -186,7 +211,12 @@ export interface TableSortButtonProps
  *
  * The arrow is `aria-hidden`, because `aria-sort` on the cell already says
  * which way the column points - a reader would otherwise hear the direction
- * twice, once as a word and once as a character nobody meant to publish. */
+ * twice, once as a word and once as a character nobody meant to publish.
+ *
+ * It wears the case of the heading it stands in. A browser sets a button's
+ * `text-transform` to `none` whatever is around it, so in VirtualGrid's
+ * uppercase caption the sorted columns came out in title case beside the
+ * plain ones - "Name Items SHARE On disk" in midda. */
 export function TableSortButton({
   column,
   sort,
@@ -206,7 +236,7 @@ export function TableSortButton({
         // `min-w-0`, and the words truncate: a column dragged narrower than
         // its heading shows the start of the name and keeps the arrow, rather
         // than pushing a funnel beside it out of the cell.
-        'group/sort -mx-1 inline-flex min-w-0 cursor-pointer items-center gap-1 rounded-sm px-1',
+        'group/sort -mx-1 inline-flex min-w-0 cursor-pointer items-center gap-1 rounded-sm px-1 [text-transform:inherit]',
         'transition-colors hover:text-text',
         'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
         active && 'text-text',
