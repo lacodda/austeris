@@ -123,6 +123,19 @@ fn switched_off(service: Service) -> AppError {
     .with_params(serde_json::json!({ "module": service.as_str() }))
 }
 
+/// The path a service is asked for, from what is left of the public one once
+/// `nest` has taken the prefix off.
+///
+/// The prefix itself - `/api/v1/dashboard` - arrives as `/`, and is the
+/// service's bare prefix, `/dashboard`, not `/dashboard/`: a router matches the
+/// two as different paths, and the slash made the one a 404.
+fn upstream_path(path: &str) -> &str {
+    match path.strip_prefix('/') {
+        Some(rest) if rest.is_empty() || rest.starts_with('?') => rest,
+        _ => path,
+    }
+}
+
 /// Passes a request to the service that owns its prefix, and its answer back.
 async fn forward(State(upstream): State<Upstream>, request: Request) -> AppResult<Response> {
     let (parts, body) = request.into_parts();
@@ -130,7 +143,7 @@ async fn forward(State(upstream): State<Upstream>, request: Request) -> AppResul
     // `nest` strips the prefix, so what arrives here is the path as the service
     // knows it. The service's own routes carry the prefix back (`/auth/login`),
     // which keeps a service's paths readable in its own crate.
-    let path = parts.uri.path_and_query().map_or("/", |p| p.as_str());
+    let path = upstream_path(parts.uri.path_and_query().map_or("/", |p| p.as_str()));
     let url = format!("{}/{}{path}", upstream.peers.rest(upstream.service), upstream.service.prefix());
     let url: reqwest::Url = url
         .parse()
@@ -294,7 +307,7 @@ mod tests {
     use http_body_util::BodyExt;
     use tower::ServiceExt;
 
-    use super::{is_hop_by_hop, is_routed, router};
+    use super::{is_hop_by_hop, is_routed, router, upstream_path};
     use crate::service::Peers;
 
     async fn get(path: &str) -> (StatusCode, String) {
@@ -308,6 +321,14 @@ mod tests {
         let status = response.status();
         let body = response.into_body().collect().await.unwrap().to_bytes();
         (status, String::from_utf8(body.to_vec()).unwrap())
+    }
+
+    #[test]
+    fn a_services_bare_prefix_is_forwarded_without_a_slash_after_it() {
+        assert_eq!(upstream_path("/"), "");
+        assert_eq!(upstream_path("/?from=2026-01-01"), "?from=2026-01-01");
+        assert_eq!(upstream_path("/currency"), "/currency");
+        assert_eq!(upstream_path("/worth?from=2026-01-01"), "/worth?from=2026-01-01");
     }
 
     #[tokio::test]
