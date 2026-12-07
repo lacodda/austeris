@@ -438,7 +438,13 @@
       "name_required": "A category needs a name.",
       "parent_not_found": "The parent category is not one of yours.",
       "name_taken": "A category by that name is already there.",
-      "fee_blocked": "Exchange fees have no category to go in: the one by that name is money coming in."
+      "fee_blocked": "Exchange fees have no category to go in: the one by that name is money coming in.",
+      "unaccounted_blocked": "The difference has no category to go in: your category called Unaccounted is money coming in. Rename it, and reconcile again."
+    },
+    "reconciliation": {
+      "not_found": "There is no such reconciliation.",
+      "closed_account": "{{name}} is closed; reopen it to reconcile it.",
+      "future_day": "{{day}} has not come yet; a balance is read on a day that has."
     },
     "counterparty": {
       "not_found": "There is no such counterparty.",

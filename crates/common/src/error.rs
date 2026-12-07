@@ -387,6 +387,17 @@ codes! {
     /// The category fees are filed under cannot be made: the person has one
     /// by that name that is money coming in.
     CategoryFeeBlocked = "category.fee_blocked",
+    /// The category money the books missed is filed under cannot be made:
+    /// the person has one by that name that is money coming in.
+    CategoryUnaccountedBlocked = "category.unaccounted_blocked",
+
+    // Reconciling an account with what its bank says.
+    /// The person has no such reconciliation.
+    ReconciliationNotFound = "reconciliation.not_found",
+    /// The account is closed, and nothing is posted to it. Params: `name`.
+    ReconciliationClosedAccount = "reconciliation.closed_account",
+    /// A balance read on a day that has not come yet anywhere. Params: `day`.
+    ReconciliationFutureDay = "reconciliation.future_day",
 
     // Counterparties, places and tags.
     /// The person has no such counterparty.

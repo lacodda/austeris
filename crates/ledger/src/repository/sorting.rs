@@ -21,10 +21,11 @@ pub const BATCH_LIMIT: usize = 500;
 #[derive(Debug, Clone)]
 pub enum Batch {
     /// Files the money under this category: every line not yet sorted, and
-    /// every line on a category of the person's own. Lines on a category the
-    /// ledger or a module keeps - the fees an exchange took - stay where they
-    /// are; an entry with nothing to file - a transfer between accounts - is
-    /// left as it is.
+    /// every line on a category of the person's own or on the one for money
+    /// the books missed - a reconciliation's difference, waiting to be said
+    /// what it was. Lines on a category the ledger or a module keeps for
+    /// itself - the fees an exchange took - stay where they are; an entry with
+    /// nothing to file - a transfer between accounts - is left as it is.
     Categorize(Uuid),
     /// Moves the money from one account to another of the same currency: the
     /// entries were recorded against the wrong one.
@@ -158,7 +159,7 @@ async fn categorize(transaction: &mut Transaction<'_, Postgres>, owner_id: Uuid,
             AND (l.side = 'unsorted'
                  OR (l.side = 'category' AND EXISTS (SELECT 1 FROM categories c
                                                       WHERE c.owner_id = $1 AND c.id = l.category_id
-                                                        AND c.purpose IS NULL AND c.module IS NULL)))
+                                                        AND (c.purpose IS NULL OR c.purpose = 'unaccounted') AND c.module IS NULL)))
           RETURNING l.entry_id",
     )
     .bind(owner_id)

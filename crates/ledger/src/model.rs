@@ -102,6 +102,9 @@ pub enum Purpose {
     /// What exchanging money cost beyond the day's rate: the spread a bank or
     /// an exchange office kept, and any commission on top.
     ExchangeFees,
+    /// Money the books missed, found by reconciling an account: what left it
+    /// without a record, less what arrived without one.
+    Unaccounted,
 }
 
 impl Purpose {
@@ -110,6 +113,7 @@ impl Purpose {
     pub fn default_name(self) -> &'static str {
         match self {
             Self::ExchangeFees => "Exchange fees",
+            Self::Unaccounted => "Unaccounted",
         }
     }
 
@@ -117,7 +121,9 @@ impl Purpose {
     #[must_use]
     pub fn flow(self) -> Flow {
         match self {
-            Self::ExchangeFees => Flow::Expense,
+            // Money out: a difference is nearly always spending nobody wrote
+            // down, and money found instead is less of it.
+            Self::ExchangeFees | Self::Unaccounted => Flow::Expense,
         }
     }
 }
@@ -529,6 +535,70 @@ pub struct Balance {
     /// The rate `converted` was worked out at, with its age.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rate_used: Option<RateInForce>,
+    /// The latest reconciliation on or before the day, when there is one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reconciled: Option<Reconciled>,
+}
+
+/// The day an account was last reconciled, and whether the books still agree.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct Reconciled {
+    /// The day the balance was read.
+    pub on: NaiveDate,
+    /// What the person read: the account's posted balance that day.
+    #[serde(with = "rust_decimal::serde::str")]
+    #[schema(value_type = String, example = "1250.00")]
+    pub balance: Decimal,
+    /// The books' balance at the end of that day now, less what was read.
+    /// Zero while nothing on or before the day has changed since; otherwise
+    /// how far an entry recorded, changed or deleted since has moved it.
+    #[serde(with = "rust_decimal::serde::str")]
+    #[schema(value_type = String, example = "0")]
+    pub off_by: Decimal,
+}
+
+/// A balance a person read off their bank, and what the books did about it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct Reconciliation {
+    /// Stable identifier.
+    pub id: Uuid,
+    /// Which account.
+    pub account_id: Uuid,
+    /// The day the balance was read.
+    pub on: NaiveDate,
+    /// What the person read: the account's posted balance at the end of that
+    /// day, held payments not taken off.
+    #[serde(with = "rust_decimal::serde::str")]
+    #[schema(value_type = String, example = "1250.00")]
+    pub balance: Decimal,
+    /// What the books were off by when it was read: `balance` less their
+    /// balance then. Posted as an entry the same day, unless it was zero.
+    #[serde(with = "rust_decimal::serde::str")]
+    #[schema(value_type = String, example = "-30.00")]
+    pub difference: Decimal,
+    /// The entry that posted the difference, while it is in the books - not
+    /// when it was deleted, or there was nothing to post.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub entry_id: Option<Uuid>,
+    /// The books' balance at the end of the day now, less `balance`: zero
+    /// while nothing on or before the day has changed since.
+    #[serde(with = "rust_decimal::serde::str")]
+    #[schema(value_type = String, example = "0")]
+    pub off_by: Decimal,
+    /// When it was recorded.
+    pub created_at: DateTime<Utc>,
+}
+
+/// An account's balance at the end of a day.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct AccountDay {
+    /// The day.
+    pub on: NaiveDate,
+    /// Opening balance plus every line posted by the end of it, in the
+    /// account's currency.
+    #[serde(with = "rust_decimal::serde::str")]
+    #[schema(value_type = String, example = "1250.00")]
+    pub balance: Decimal,
 }
 
 /// A button that records the same payment again: from one account, on one

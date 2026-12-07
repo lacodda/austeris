@@ -18,9 +18,9 @@ use uuid::Uuid;
 
 use crate::exchange::{self, Money, Summary};
 use crate::model::{
-    Account, AccountKind, Attachment, Balance, Category, Converted, Counterparty, CounterpartyKind, CounterpartyRef, Entry, EntryField, EntryStatus,
-    ExchangeRate, Flow, Flowed, Group, GroupBy, Line, LineSide, Month, Place, Purpose, RateInForce, Revision, RevisionAction, Tag, Template, Trash,
-    TrashedAttachment, TrashedEntry, Who, WhoKind,
+    Account, AccountDay, AccountKind, Attachment, Balance, Category, Converted, Counterparty, CounterpartyKind, CounterpartyRef, Entry, EntryField,
+    EntryStatus, ExchangeRate, Flow, Flowed, Group, GroupBy, Line, LineSide, Month, Place, Purpose, RateInForce, Reconciled, Reconciliation, Revision,
+    RevisionAction, Tag, Template, Trash, TrashedAttachment, TrashedEntry, Who, WhoKind,
 };
 use crate::repository::{CounterpartyChoice, EntryFilter, KeptEntry, NewEntry, NewLine, NewPlace, PossibleDuplicate, Side};
 use crate::{MIGRATOR, attachment, balance, country, parse, repository};
@@ -31,6 +31,7 @@ mod history;
 mod holds;
 mod payment;
 mod quick;
+mod reconcile;
 mod sorting;
 mod templates;
 
@@ -42,6 +43,13 @@ pub fn router(pool: PgPool) -> Router {
         .route("/ledger/accounts/order", put(order_accounts))
         .route("/ledger/accounts/{id}", get(read_account))
         .route("/ledger/accounts/{id}/close", post(close_account))
+        .route(
+            "/ledger/accounts/{id}/reconciliations",
+            get(reconcile::reconciliations).post(reconcile::reconcile),
+        )
+        .route("/ledger/accounts/{id}/balances", get(reconcile::account_balances))
+        .route("/ledger/reconciliations/{id}", delete(reconcile::delete_reconciliation))
+        .route("/ledger/gaps", get(reconcile::gaps))
         .route("/ledger/categories", get(list_categories).post(create_category))
         .route("/ledger/entries", get(list_entries).post(create_entry))
         .route("/ledger/entries/quick", post(quick::quick_entry))
@@ -1079,6 +1087,11 @@ const RESTRICT_VIOLATION: &str = "23001";
         create_account,
         close_account,
         order_accounts,
+        reconcile::reconcile,
+        reconcile::reconciliations,
+        reconcile::delete_reconciliation,
+        reconcile::account_balances,
+        reconcile::gaps,
         list_categories,
         create_category,
         list_entries,
@@ -1154,6 +1167,12 @@ const RESTRICT_VIOLATION: &str = "23001";
         Balance,
         Balances,
         Total,
+        Reconciled,
+        Reconciliation,
+        AccountDay,
+        reconcile::ReconcileBody,
+        reconcile::AccountBalances,
+        reconcile::Gaps,
         ExchangeRate,
         RateInForce,
         Recorded,

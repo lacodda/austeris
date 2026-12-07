@@ -62,7 +62,8 @@ pub struct BatchBody {
     /// The entries, by id; five hundred at most.
     pub ids: Vec<Uuid>,
     /// Files their money under this category: every line not yet sorted, and
-    /// every line on a category of the person's own. Lines on a category the
+    /// every line on a category of the person's own or on `unaccounted`, where
+    /// a reconciliation put money the books missed. Lines on a category the
     /// ledger or a module keeps - an exchange's fees, a trade's - stay where
     /// they are.
     pub categorize: Option<Uuid>,

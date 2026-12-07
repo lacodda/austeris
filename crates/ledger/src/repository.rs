@@ -12,11 +12,13 @@ use uuid::Uuid;
 
 use crate::model::{
     Account, AccountKind, Attachment, Balance, Category, CounterpartyRef, Entry, EntryStatus, ExchangeRate, Flow, Line, LineSide, Place, Purpose, RateInForce,
+    Reconciled,
 };
 
 mod attachments;
 mod details;
 mod history;
+mod reconcile;
 mod sorting;
 mod templates;
 mod totals;
@@ -25,6 +27,7 @@ mod trash;
 pub use attachments::*;
 pub use details::*;
 pub use history::*;
+pub use reconcile::*;
 pub use sorting::*;
 pub use templates::*;
 pub use totals::*;
@@ -1507,18 +1510,31 @@ pub async fn withdraw_kept_entry(pool: &PgPool, owner_id: Uuid, module: &str, ke
 ///
 /// Returns an error when the query fails.
 pub async fn balances(pool: &PgPool, owner_id: Uuid, as_of: NaiveDate) -> Result<Vec<Balance>> {
-    let rows: Vec<(Uuid, String, String, Decimal, Decimal)> = sqlx::query_as(
+    type Row = (Uuid, String, String, Decimal, Decimal, Option<NaiveDate>, Option<Decimal>, Option<Decimal>);
+    // The latest reconciliation on or before the day comes with each balance,
+    // and with it the books' balance at the end of the day it was read - what
+    // it is compared with, so a mark is never shown for books that have moved
+    // since.
+    let rows: Vec<Row> = sqlx::query_as(
         "SELECT a.id, a.name, a.currency,
                 a.opening_balance + COALESCE(SUM(l.amount) FILTER (WHERE e.cleared_on <= $2), 0),
                 a.opening_balance + COALESCE(SUM(l.amount) FILTER (
                     WHERE e.cleared_on <= $2
                        OR (l.amount < 0 AND e.occurred_on <= $2 AND (e.cleared_on IS NULL OR e.cleared_on > $2))
-                ), 0)
+                ), 0),
+                r.on_date, r.balance,
+                a.opening_balance + COALESCE(SUM(l.amount) FILTER (WHERE e.cleared_on <= r.on_date), 0)
            FROM accounts a
            LEFT JOIN entry_lines l ON l.account_id = a.id
            LEFT JOIN entries e ON e.id = l.entry_id
+           LEFT JOIN LATERAL (
+                SELECT rc.on_date, rc.balance FROM reconciliations rc
+                 WHERE rc.account_id = a.id AND rc.on_date <= $2
+                 ORDER BY rc.on_date DESC, rc.created_at DESC
+                 LIMIT 1
+           ) r ON true
           WHERE a.owner_id = $1
-          GROUP BY a.id, a.name, a.currency, a.opening_balance
+          GROUP BY a.id, a.name, a.currency, a.opening_balance, r.on_date, r.balance
           ORDER BY a.position, lower(a.name), a.id",
     )
     .bind(owner_id)
@@ -1538,6 +1554,14 @@ pub async fn balances(pool: &PgPool, owner_id: Uuid, as_of: NaiveDate) -> Result
             converted: None,
             converted_available: None,
             rate_used: None,
+            reconciled: match (row.5, row.6, row.7) {
+                (Some(on), Some(balance), Some(books)) => Some(Reconciled {
+                    on,
+                    balance,
+                    off_by: (books - balance).normalize(),
+                }),
+                _ => None,
+            },
         })
         .collect())
 }
