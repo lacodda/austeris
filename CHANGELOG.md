@@ -2,6 +2,23 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.19.0] - 2026-12-07
+
+### Bug Fixes
+- Space the account page and hold the chart's place while it loads
+
+### Build
+- Take dowel-ui 1.3 and the rest of the latest
+- Keep the ring provider rustls 0.23.48 deprecates
+
+### Documentation
+- Document reconciliation, balances by day and gaps
+
+### Features
+- Reconcile an account with what its bank says
+- Reconcile an account and see its balance by day
+- Reconcile an account from a terminal
+
 ## [0.18.0] - 2026-11-30
 
 ### Bug Fixes

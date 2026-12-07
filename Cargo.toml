@@ -13,7 +13,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.18.0"
+version = "0.19.0"
 edition = "2024"
 # Measured with `cargo +VERSION check --all-targets`, enforced by the msrv CI
 # job, which reads this number from the manifest.
@@ -24,14 +24,14 @@ homepage = "https://lacodda.github.io/austeris/"
 authors = ["Kirill Lakhtachev <lahtachev@gmail.com>"]
 
 [workspace.dependencies]
-austeris-common = { path = "crates/common", version = "0.18.0" }
-austeris-dashboard = { path = "crates/dashboard", version = "0.18.0" }
-austeris-identity = { path = "crates/identity", version = "0.18.0" }
-austeris-imports = { path = "crates/imports", version = "0.18.0" }
-austeris-ledger = { path = "crates/ledger", version = "0.18.0" }
-austeris-market = { path = "crates/market", version = "0.18.0" }
-austeris-portfolio = { path = "crates/portfolio", version = "0.18.0" }
-austeris-proto = { path = "crates/proto", version = "0.18.0" }
+austeris-common = { path = "crates/common", version = "0.19.0" }
+austeris-dashboard = { path = "crates/dashboard", version = "0.19.0" }
+austeris-identity = { path = "crates/identity", version = "0.19.0" }
+austeris-imports = { path = "crates/imports", version = "0.19.0" }
+austeris-ledger = { path = "crates/ledger", version = "0.19.0" }
+austeris-market = { path = "crates/market", version = "0.19.0" }
+austeris-portfolio = { path = "crates/portfolio", version = "0.19.0" }
+austeris-proto = { path = "crates/proto", version = "0.19.0" }
 
 anyhow = "1.0.105"
 # Passwords are human-chosen and worth guessing at scale, so they get a
