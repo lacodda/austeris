@@ -1,6 +1,6 @@
-import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '@/lib/api'
-import type { Account, Category, EntryFilter, Place } from '@/lib/types'
+import type { Account, Category, EntryFilter, IsoDate, Place } from '@/lib/types'
 
 /*
  * The books, as the screens read them: one hook per list, one key per list,
@@ -27,6 +27,9 @@ export const keys = {
   trash: ['ledger', 'trash'] as const,
   unsorted: ['ledger', 'unsorted'] as const,
   rate: (given: string, got: string, on: string) => ['ledger', 'rate', given, got, on] as const,
+  reconciliations: (accountId: string) => ['ledger', 'reconciliations', accountId] as const,
+  accountBalances: (accountId: string, from: string, to: string) => ['ledger', 'account-balances', accountId, from, to] as const,
+  gaps: (from: string, to: string) => ['ledger', 'gaps', from, to] as const,
 }
 
 /** After any write to the books. */
@@ -48,6 +51,21 @@ export const useTrash = () => useQuery({ queryKey: keys.trash, queryFn: api.tras
 /** How many drafts wait to be sorted. Under the books' key, so every write
  * that could sort one refetches it. */
 export const useUnsortedCount = () => useQuery({ queryKey: keys.unsorted, queryFn: api.unsorted, select: (answer) => answer.count })
+
+export const useReconciliations = (accountId: string) =>
+  useQuery({ queryKey: keys.reconciliations(accountId), queryFn: () => api.reconciliations(accountId) })
+/** The account's balance at the end of each day: the line of how it went.
+ * The days of the window before stay on screen while the next ones load. */
+export const useAccountBalances = (accountId: string, from: IsoDate, to: IsoDate, enabled = true) =>
+  useQuery({
+    queryKey: keys.accountBalances(accountId, from, to),
+    queryFn: () => api.accountBalances(accountId, from, to),
+    placeholderData: keepPreviousData,
+    enabled: enabled && from <= to,
+  })
+/** The days nothing was recorded on; none asked for when `from` is after `to`. */
+export const useGaps = (from: IsoDate, to: IsoDate, enabled = true) =>
+  useQuery({ queryKey: keys.gaps(from, to), queryFn: () => api.gaps(from, to), enabled: enabled && from <= to })
 
 /** How many entries a page of the list holds. */
 export const PAGE = 50

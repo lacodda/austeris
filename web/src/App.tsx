@@ -12,6 +12,7 @@ import { languageName, LANGUAGES, setLanguage } from '@/i18n'
 import { useModules } from '@/lib/imports'
 import { useUnsortedCount } from '@/lib/ledger'
 import { useSession } from '@/lib/session'
+import { AccountPage } from '@/pages/Account'
 import { Accounts } from '@/pages/Accounts'
 import { Dashboard } from '@/pages/Dashboard'
 import { Entries } from '@/pages/Entries'
@@ -94,6 +95,7 @@ function Books() {
           <Route path="/" element={<Dashboard />} />
           <Route path="/record" element={<Record />} />
           <Route path="/accounts" element={<Accounts />} />
+          <Route path="/accounts/:id" element={<AccountPage />} />
           <Route path="/entries" element={<Entries />} />
           {/* Under the entries, so the navigation keeps them lit: the
               trash is where an entry goes, not a place of its own. */}

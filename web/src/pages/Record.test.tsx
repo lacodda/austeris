@@ -41,6 +41,9 @@ const BOOKS = {
   '/api/v1/ledger/entries': (_: unknown, url: URL) =>
     Response.json(url.searchParams.get('from') === NOW ? [entry('e1', 'Lunch', NOW)] : [entry('e2', 'Bus', YESTERDAY, '4000')]),
   'POST /api/v1/ledger/entries/quick/preview': failure(400, 'not yet'),
+  // A week with something recorded every day.
+  '/api/v1/ledger/gaps': (_: unknown, url: URL) =>
+    Response.json({ from: url.searchParams.get('from'), to: url.searchParams.get('to'), days: [] }),
 }
 
 const RECORDED = (description: string) => json({ entry: entry('new', description, NOW) }, 201)
@@ -65,6 +68,28 @@ describe('Record', () => {
     })
     // The account is remembered for the next visit from this browser.
     expect(localStorage.getItem('austeris.record.account')).toBe('a2')
+  })
+
+  it('offers the days of the past week nothing was recorded on, and records on the one pressed', async () => {
+    const empty = addDays(NOW, -3)
+    const requests = signedIn({
+      ...BOOKS,
+      '/api/v1/ledger/gaps': (_: unknown, url: URL) =>
+        Response.json({ from: url.searchParams.get('from'), to: url.searchParams.get('to'), days: [empty] }),
+      'POST /api/v1/ledger/entries/quick': RECORDED('market'),
+    })
+    render(app(<Record />, '/record'))
+    const gaps = await screen.findByRole('group', { name: 'Nothing recorded on:' })
+    // Today is not over: the week looked at ends yesterday.
+    expect(requests.some((sent) => sent.path === `/api/v1/ledger/gaps?from=${addDays(NOW, -7)}&to=${YESTERDAY}`)).toBe(true)
+    const day = within(gaps).getByRole('button')
+    expect(day.getAttribute('aria-pressed')).toBe('false')
+    await userEvent.click(day)
+    expect(day.getAttribute('aria-pressed')).toBe('true')
+    await userEvent.click(screen.getByRole('button', { name: 'Wallet' }))
+    await userEvent.type(screen.getByLabelText('Record an entry in one line'), '30000 food market{Enter}')
+    await screen.findByText('Recorded: market')
+    expect(posted(requests, '/api/v1/ledger/entries/quick')[0]?.body).toMatchObject({ occurred_on: empty, account_id: 'a1' })
   })
 
   it('chooses no account of several until one is chosen, rather than guessing', async () => {

@@ -20,6 +20,7 @@ import { useAccounts, useBalances, useBooksChanged } from '@/lib/ledger'
 import { problem } from '@/lib/problem'
 import type { Account, AccountKind, Balance, Total } from '@/lib/types'
 import { NewAccount } from '@/pages/accounts/NewAccount'
+import { ReconciledMark } from '@/pages/accounts/Reconciled'
 
 /** The currencies money is held in, the commonest first. */
 function currencies(accounts: readonly Account[]): string[] {
@@ -271,10 +272,20 @@ function AccountRow({ account, balance, totalCurrency, showAvailable, onMove }: 
       <TableCell>
         {/* A link rather than a clickable row: it is reachable by Tab, opens
             in a new tab, and says where it goes. */}
-        <Link to={`/entries?account=${account.id}`} className="font-medium text-text hover:text-accent">
+        <Link to={`/accounts/${account.id}`} className="font-medium text-text hover:text-accent">
           {account.name}
         </Link>
-        <div className="text-xs text-dim">{account.currency}</div>
+        <div className="text-xs text-dim">
+          {account.currency}
+          {/* Only once it was reconciled: "not reconciled" under every
+              account of a new person's list says nothing they can act on. */}
+          {balance?.reconciled ? (
+            <>
+              {' · '}
+              <ReconciledMark reconciled={balance.reconciled} currency={account.currency} />
+            </>
+          ) : null}
+        </div>
       </TableCell>
       <TableCell numeric>
         {balance ? <Money amount={balance.amount} currency={account.currency} /> : null}
@@ -345,6 +356,7 @@ function AccountActions({ account, onMove }: { account: Account; onMove?: { up?:
         <MoreHorizontal aria-hidden />
       </MenuTrigger>
       <MenuPopup align="end">
+        <MenuItem render={<Link to={`/accounts/${account.id}`} />}>{t('accounts.open')}</MenuItem>
         <MenuItem render={<Link to={`/entries?account=${account.id}`} />}>{t('accounts.showEntries')}</MenuItem>
         {onMove ? (
           <>
@@ -372,7 +384,7 @@ function ClosedAccounts({ accounts }: { accounts: Account[] }) {
         {accounts.map((account) => (
           <div key={account.id} className="flex items-center justify-between gap-3 px-3 py-2">
             <div className="flex min-w-0 items-center gap-2">
-              <Link to={`/entries?account=${account.id}`} className="truncate text-dim hover:text-accent">
+              <Link to={`/accounts/${account.id}`} className="truncate text-dim hover:text-accent">
                 {account.name}
               </Link>
               <Badge variant="outline">{account.currency}</Badge>

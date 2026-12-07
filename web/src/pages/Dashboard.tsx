@@ -147,7 +147,7 @@ function Groups({ groups, currency }: { groups: AccountGroup[]; currency: string
             <ul className="divide-y divide-line">
               {group.accounts.map((account) => (
                 <li key={account.account_id} className="flex items-baseline justify-between gap-3 px-3 py-2 text-sm">
-                  <Link to={`/entries?account=${account.account_id}`} className="min-w-0 truncate text-text hover:text-accent">
+                  <Link to={`/accounts/${account.account_id}`} className="min-w-0 truncate text-text hover:text-accent">
                     {account.name}
                   </Link>
                   <span className="flex flex-col items-end">

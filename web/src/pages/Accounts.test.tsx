@@ -37,6 +37,28 @@ describe('Accounts', () => {
     expect(plain(cold.textContent)).toContain('0.015 BTC')
   })
 
+  it('marks an account reconciled while its books still agree, and says when they moved since', async () => {
+    const reconciled = {
+      ...BALANCES,
+      accounts: BALANCES.accounts.map((each) =>
+        each.account_id === 'a1'
+          ? { ...each, reconciled: { on: '2026-10-05', balance: '1250000', off_by: '0' } }
+          : each.account_id === 'a2'
+            ? { ...each, reconciled: { on: '2026-10-04', balance: '8000000', off_by: '-15000' } }
+            : each,
+      ),
+    }
+    signedIn({ '/api/v1/ledger/accounts': json(ACCOUNTS), '/api/v1/ledger/balances': json(reconciled), ...READING })
+    render(app(<Accounts />))
+    const wallet = (await screen.findByRole('link', { name: 'Wallet' })).closest('tr')!
+    expect(plain(wallet.textContent)).toContain('Reconciled Oct 5')
+    expect(screen.getByRole('link', { name: 'Wallet' }).getAttribute('href')).toBe('/accounts/a1')
+    const bank = screen.getByRole('link', { name: 'Itaú' }).closest('tr')!
+    expect(plain(bank.textContent)).toContain('Reconciled Oct 4; the books moved by -₲15,000 since')
+    // An account never reconciled says nothing of it in the list.
+    expect(plain(screen.getByRole('link', { name: 'Cold' }).closest('tr')!.textContent)).not.toContain('reconciled')
+  })
+
   it('names the currencies the total leaves out', async () => {
     signedIn({ '/api/v1/ledger/accounts': json(ACCOUNTS), '/api/v1/ledger/balances': json(BALANCES), ...READING })
     render(app(<Accounts />))

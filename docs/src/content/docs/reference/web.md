@@ -1,6 +1,6 @@
 ---
 title: Web interface
-description: The screens served at the root of every installation - the overview, recording from a phone, accounts, entries, exchanges, held payments, receipts, history and the trash.
+description: The screens served at the root of every installation - the overview, recording from a phone, accounts and reconciling them, entries, exchanges, held payments, receipts, history and the trash.
 ---
 
 Every installation serves its web interface at its own root: open
@@ -45,6 +45,11 @@ things are recorded: a line that names no account is recorded against the one
 chosen, on the day chosen. The account is remembered in this browser. With more
 than one open and none chosen yet, none is - a line without `from` is then
 asked about rather than posted somewhere nobody agreed on.
+
+**Nothing recorded on** names the days of the past week - today left out, it
+is not over - with not a single entry on any account. A day with nothing on it
+is most often a day nobody wrote down; pressing one makes it the day the next
+line is recorded on. Nothing is shown when every day has something.
 
 **The line** is the [one-line entry](#one-line). While it is typed, the server
 works it out without recording it, and what it would record shows under the
@@ -94,7 +99,30 @@ posted yet is already gone from what can be spent, not yet from the balance.
 **New account** asks for a name, a kind, a currency (`PYG`, `USD` - or a
 coin's code, such as `BTC`) and what was in it before. Closing an account takes
 it out of the lists of where money can go and keeps its entries; it can be
-reopened. An account's name links to its entries.
+reopened. An account's name opens [its page](#an-account); its menu also
+shows its entries.
+
+Under an account that was reconciled, **Reconciled 30 Nov** - or, when the
+books of that day have changed since, by how much, with a mark.
+
+### An account
+
+What it holds, whether that was checked against the bank, and its balance at
+the end of each day over a month, a quarter or a year, starting no earlier than
+the account itself.
+
+**Reconcile** is the weekly minute that keeps the books true: type in what the
+bank's app or statement shows (or what is counted out of the wallet) and the
+day it was read, today by default. Before anything is posted the dialog shows
+what the books say that day and how far apart the two are, and names the days
+since the last reconciliation with nothing recorded - where a difference
+usually comes from. Agreeing books post nothing and are marked reconciled; a
+difference is posted on the day as *Unaccounted*, which a batch **Categorize**
+files elsewhere once you know what it was ([Reconciliation](/austeris/reference/ledger/#reconciliation)).
+
+**Reconciliations** lists each one: what the bank showed, what was posted -
+opening the entry - and whether the books of that day have moved since. Taking
+one back takes its entry to the trash with it.
 
 ## Entries
 

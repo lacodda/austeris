@@ -9,6 +9,7 @@
  */
 import type {
   Account,
+  AccountBalances,
   Attachment,
   Balances,
   BatchAction,
@@ -27,6 +28,7 @@ import type {
   CostMethod,
   Flow,
   Gains,
+  Gaps,
   GroupBy,
   Identity,
   ImportDocument,
@@ -51,6 +53,7 @@ import type {
   QuickLine,
   RateInForce,
   Reading,
+  Reconciliation,
   Recorded,
   Revision,
   SlipReading,
@@ -175,6 +178,18 @@ export const api = {
   balances: (currency?: string) => request<Balances>(`${LEDGER}/balances${query({ currency })}`),
   /** Every account, open and closed, each once, in the order they are kept. */
   orderAccounts: (ids: string[]) => request<void>(`${LEDGER}/accounts/order`, json('PUT', { ids })),
+  /** What the account held at the end of the day, as its bank says; a
+   * difference from the books is posted that day. */
+  reconcile: (accountId: string, balance: Decimal, on: IsoDate) =>
+    request<Reconciliation>(`${LEDGER}/accounts/${accountId}/reconciliations`, json('POST', { balance, on })),
+  reconciliations: (accountId: string) => request<Reconciliation[]>(`${LEDGER}/accounts/${accountId}/reconciliations`),
+  /** Takes it back, its difference to the trash with it. */
+  deleteReconciliation: (id: string) => request<void>(`${LEDGER}/reconciliations/${id}`, { method: 'DELETE' }),
+  /** The account's posted balance at the end of each day. */
+  accountBalances: (accountId: string, from: IsoDate, to: IsoDate) =>
+    request<AccountBalances>(`${LEDGER}/accounts/${accountId}/balances${query({ from, to })}`),
+  /** The days nothing at all was recorded on. */
+  gaps: (from: IsoDate, to: IsoDate) => request<Gaps>(`${LEDGER}/gaps${query({ from, to })}`),
   /** What money went on, gathered - and in one currency, at each line's day's rate. */
   totals: (by: GroupBy, from?: IsoDate, to?: IsoDate, currency?: string) =>
     request<Totals>(`${LEDGER}/totals${query({ by, from, to, currency })}`),

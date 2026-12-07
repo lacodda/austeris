@@ -10,6 +10,7 @@ import { openAccounts, useAccounts } from '@/lib/ledger'
 import { EntryDetail } from '@/pages/entries/EntryDetail'
 import { QuickLine } from '@/pages/entries/QuickLine'
 import { Buttons } from '@/pages/record/Buttons'
+import { Gaps } from '@/pages/record/Gaps'
 import { Recent } from '@/pages/record/Recent'
 
 /** Where this browser keeps the account the screen records against. */
@@ -113,6 +114,7 @@ export function Record() {
               className="w-auto"
             />
           </div>
+          <Gaps day={day} onPick={setDay} />
         </div>
         <QuickLine accountId={account} day={day} />
       </div>

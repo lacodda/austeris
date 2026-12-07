@@ -59,6 +59,49 @@ export interface Balance {
   converted?: Decimal | null
   converted_available?: Decimal | null
   rate_used?: RateInForce | null
+  /** The latest reconciliation on or before the day, when there is one. */
+  reconciled?: Reconciled | null
+}
+
+/** The day an account was last reconciled, and whether the books still agree. */
+export interface Reconciled {
+  on: IsoDate
+  /** What the person read: the posted balance that day. */
+  balance: Decimal
+  /** The books' balance at the end of that day now, less what was read: zero
+   * while nothing on or before the day has changed since. */
+  off_by: Decimal
+}
+
+/** A balance read off the bank, and what the books did about it. */
+export interface Reconciliation {
+  id: string
+  account_id: string
+  on: IsoDate
+  balance: Decimal
+  /** What the books were off by when it was read, posted that day. */
+  difference: Decimal
+  /** The entry that posted the difference, while it is in the books. */
+  entry_id?: string | null
+  off_by: Decimal
+  created_at: string
+}
+
+/** An account's posted balance at the end of each day of a window. */
+export interface AccountBalances {
+  account_id: string
+  currency: string
+  /** The first day its books say anything about; no day before it is listed. */
+  since: IsoDate
+  days: { on: IsoDate; balance: Decimal }[]
+}
+
+/** The days nothing at all was recorded on. */
+export interface Gaps {
+  /** The first day looked at: the one asked for, or when the books begin. */
+  from: IsoDate
+  to: IsoDate
+  days: IsoDate[]
 }
 
 export interface Total {
@@ -84,7 +127,9 @@ export interface Category {
   flow: Flow
   name: string
   parent_id?: string | null
-  purpose?: 'exchange_fees' | null
+  /** The ledger's own: exchange fees, or money a reconciliation found the
+   * books missed. */
+  purpose?: 'exchange_fees' | 'unaccounted' | null
   /** The module that files money under it - `portfolio`, for trading fees. */
   module?: string | null
 }

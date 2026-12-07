@@ -40,6 +40,10 @@ the money it could not convert instead of quietly leaving it out.
   step when it is changed or deleted. USDT on the exchange is money, valued at
   its rate; the coins are valued at the market's price, and a snapshot of any
   day is set beside now.
+- **Books that agree with the bank.** Once a week, type in what the bank
+  shows: the books follow it, the difference is posted where you can file it
+  later, and the days with nothing recorded are named - which is where a
+  difference usually is. Each account's balance day by day beside it.
 - **Your whole picture, in one currency.** Everything you have less what you
   owe, day by day - money at its rate, coins at their price - what changed
   since you last looked, and what is free to spend each day until payday.
@@ -122,14 +126,14 @@ Every endpoint, with its shape: **[the ledger reference](https://lacodda.github.
 
 ## Status
 
-v0.18.0, early, with the books open: accounts, entries, holds and exchanges
+v0.19.0, early, with the books open: accounts, entries, holds and exchanges
 in several currencies, receipts read from their files, a portfolio of trades
 valued and snapshotted, with its lots, what each sale gained and what trading
 fees took - the 2025 crypto tracker's records brought in by one command - each
 entry's history and a trash for entries and trades, drafts sorted later and
-many entries sorted at once, and an overview of everything you have less what
-you owe, day by day in one currency, from the command line, the API, a
-keyboard or a phone.
+many entries sorted at once, accounts reconciled with their bank in a minute
+a week, and an overview of everything you have less what you owe, day by day
+in one currency, from the command line, the API, a keyboard or a phone.
 Each version: [CHANGELOG](https://github.com/lacodda/austeris/blob/main/CHANGELOG.md).
 
 ## Documentation
