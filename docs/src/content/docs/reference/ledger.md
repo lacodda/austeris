@@ -391,9 +391,11 @@ none, each with a revision in its [history](#history). Exactly one of:
 { "ids": ["…"], "tag": { "add": ["holiday-2027"], "remove": ["work"] } }
 ```
 
-- **`categorize`** files the money under a category: every unsorted line, and
-  every line on a category of your own. Lines on a category the ledger or a
-  module keeps - an exchange's fees, a trade's - stay where they are.
+- **`categorize`** files the money under a category: every unsorted line,
+  every line on a category of your own, and every line on *Unaccounted* - the
+  difference a [reconciliation](#reconciliation) posted, once you know what it
+  was. Lines on another category the ledger or a module keeps - an exchange's
+  fees, a trade's - stay where they are.
 - **`move`** moves the money from one account to another of the same currency:
   entries recorded against the wrong one. Refused for a closed account
   (`batch.closed_account`), another currency (`batch.other_currency`), the
@@ -937,6 +939,102 @@ A converted balance carries `rate_used` — the rate, the day it was set for, it
 source and its age. A currency converted at a rate older than a long weekend is
 named in `total.stale`: its money is in the total, at a rate that may no longer
 be true.
+
+An account that was [reconciled](#reconciliation) on or before `as_of` carries
+the latest reconciliation:
+
+```json
+"reconciled": { "on": "2026-11-30", "balance": "1250000", "off_by": "0" }
+```
+
+`off_by` is how far the books' balance at the end of that day has moved since
+from what the bank showed: an entry recorded on an earlier day after the
+reconciliation, one changed or deleted. `"0"` is the mark a screen shows as
+*Reconciled 30 Nov*; anything else says the books were changed under it.
+
+## Reconciliation
+
+Once in a while - a week is the idea - you type in what the bank shows, and the
+books follow it. What they say on the day and what the bank says are compared;
+when they differ, the difference is posted as an ordinary entry on the day,
+against a category the ledger keeps for it - created as *Unaccounted* the first
+time, an expense, and found by purpose afterwards however you rename or move
+it. The difference is money that came or went unrecorded: it counts in the
+totals and the cashflow like any other, and once you know what it was, a
+[batch](#post-apiv1ledgerentriesbatch) `categorize` files it where it belongs.
+
+The bank's figure is kept beside the books, never in place of them: a
+reconciliation locks nothing, and an entry recorded on an earlier day afterwards
+is welcome - the reconciliation says so with `off_by` (ADR 0021).
+
+### `POST /api/v1/ledger/accounts/{id}/reconciliations`
+
+```json
+{ "balance": "1245000", "on": "2026-12-07" }
+```
+
+`balance` is what the bank had posted by the end of `on` (today by default) -
+the figure its app or statement shows, which is the account's `amount`, not
+`available`: a payment [still held](#held-payments) is not taken off. Answers
+`201`:
+
+```json
+{ "id": "…", "account_id": "…", "on": "2026-12-07", "balance": "1245000",
+  "difference": "-5000", "entry_id": "…", "off_by": "0",
+  "created_at": "2026-12-07T20:00:00Z" }
+```
+
+`difference` is the bank's balance less the books'. When it is `"0"` nothing is
+posted and there is no `entry_id`; otherwise `entry_id` is the entry that posted
+it - *Reconciliation*, cleared on the day, the account's line for the difference
+and *Unaccounted*'s for its opposite.
+
+Refused when the day is after tomorrow (`reconciliation.future_day` - tomorrow
+is allowed, since your bank's today may already be tomorrow), the amount has
+more digits than the currency (`amount.too_precise`), the account is closed
+(`reconciliation.closed_account`), or a root income category of yours is called
+*Unaccounted* (`category.unaccounted_blocked`) until it is renamed.
+
+### `GET /api/v1/ledger/accounts/{id}/reconciliations`
+
+Every reconciliation of the account, the latest first, each with its `off_by`
+now. An `entry_id` is absent while the entry it posted is in the
+[trash](#the-trash).
+
+### `DELETE /api/v1/ledger/reconciliations/{id}`
+
+Takes a reconciliation back, and the entry it posted with it - to the trash,
+where it can be restored on its own. `204`; `404 reconciliation.not_found`.
+
+### `GET /api/v1/ledger/accounts/{id}/balances`
+
+The account's balance at the end of each day - what the line on its page is
+drawn from:
+
+```json
+{ "account_id": "…", "currency": "PYG", "since": "2026-01-14",
+  "days": [ { "on": "2026-09-07", "balance": "1250000" }, … ] }
+```
+
+Takes `?from=` and `?to=` (today, and 91 days before it, by default). The days
+start no earlier than `since`, where the account's books start: the day it was
+opened, or its earliest entry if that is older. Each balance is the posted one,
+as `amount` above. A window wider than 120 months is
+`400 request.window_too_wide`, and one that ends before it starts
+`400 request.backwards_window`.
+
+### `GET /api/v1/ledger/gaps`
+
+The days nothing at all was recorded on - "nothing on Tuesday" is most often a
+Tuesday nobody wrote down, and where a reconciliation's difference comes from:
+
+```json
+{ "from": "2026-11-30", "to": "2026-12-06", "days": ["2026-12-02"] }
+```
+
+Takes `?from=` and `?to=` (the week up to yesterday by default; today is not
+over). A day counts as recorded when any entry of yours happened on it, on any
+account. Days before your books start are never gaps.
 
 ## Rates
 
