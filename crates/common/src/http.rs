@@ -29,7 +29,14 @@ fn install_provider() {
     PROVIDER.call_once(|| {
         // An error means a provider is already installed - by a test harness or
         // another library - which is the state this function exists to reach.
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        //
+        // rustls 0.23.48 deprecates the ring provider for lacking post-quantum
+        // key exchange. Moving to aws-lc-rs brings a C build into the arm64
+        // image and should move sqlx's connection with it, so it is a step of
+        // its own; until then ring stays, as it is under sqlx.
+        #[allow(deprecated, reason = "ring stays until TLS moves to aws-lc-rs as a whole, sqlx included")]
+        let provider = rustls::crypto::ring::default_provider();
+        let _ = provider.install_default();
     });
 }
 
