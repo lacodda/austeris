@@ -75,8 +75,10 @@ function Screen({ account, balance }: { account: Account; balance: Balance | und
   const [opened, setOpened] = useState<string | null>(null)
   const held = balance !== undefined && balance.available !== balance.amount
 
+  // A column of its own: the QueryState around this screen wraps it in a box
+  // the page's gap does not reach into.
   return (
-    <>
+    <div className="flex flex-col gap-4">
       <PageHeader
         title={account.name}
         description={`${t(`accountKind.${account.kind}`)} · ${account.currency}`}
@@ -119,7 +121,7 @@ function Screen({ account, balance }: { account: Account; balance: Balance | und
       <Drawer swipeDirection="right" open={opened !== null} onOpenChange={(isOpen) => (isOpen ? undefined : setOpened(null))}>
         {opened ? <EntryDetail id={opened} onDone={() => setOpened(null)} /> : null}
       </Drawer>
-    </>
+    </div>
   )
 }
 

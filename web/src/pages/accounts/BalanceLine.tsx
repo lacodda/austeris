@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { useLocale } from 'dowel-ui'
 import { LineChart } from '@/components/ui/line-chart'
 import { Segment, SegmentedControl } from '@/components/ui/segmented-control'
+import { Skeleton } from '@/components/ui/skeleton'
 import { daysBefore } from '@/lib/dashboard'
 import { formatDay, today } from '@/lib/dates'
 import { useAccountBalances } from '@/lib/ledger'
@@ -35,7 +36,7 @@ export function BalanceLine({ account }: { account: Account }) {
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <h2 className="caption">{t('account.history')}</h2>
         <SegmentedControl aria-label={t('account.range')} value={range} onValueChange={(value) => setRange(value as Range)}>
           <Segment value="month">{t('account.month')}</Segment>
@@ -55,7 +56,11 @@ export function BalanceLine({ account }: { account: Account }) {
             </>
           }
         />
-      ) : balances.isPending ? null : (
+      ) : balances.isPending ? (
+        // The plot's height and its footer's, kept while it loads: the
+        // reconciliations below would otherwise jump down when it arrives.
+        <Skeleton className="h-46 w-full" />
+      ) : (
         <p className="text-sm text-dim">{t('account.historyComing')}</p>
       )}
     </div>
