@@ -13,6 +13,7 @@ mod legacy;
 mod migrate;
 mod openapi;
 mod ratelimit;
+mod reconcile;
 mod service;
 mod summary;
 mod web;
@@ -62,6 +63,10 @@ enum Command {
     /// Posts a held payment, for the amount the bank took when that was
     /// another: `austeris clear 3f2a 180000`.
     Clear(add::ClearArgs),
+    /// Brings an account's books in line with what its bank shows:
+    /// `austeris reconcile wallet 1245000`. A difference is posted as
+    /// Unaccounted, to be filed once it is known what it was.
+    Reconcile(reconcile::ReconcileArgs),
     /// Reads receipts into the books: `austeris import factura.xml`, or every
     /// file in a folder. `austeris import legacy <dump>` brings the 2025
     /// tracker's coins in.
@@ -93,6 +98,7 @@ async fn main() -> Result<()> {
         Command::Exchange(args) => add::exchange(&args).await,
         Command::Pending => add::pending().await,
         Command::Clear(args) => add::clear(&args).await,
+        Command::Reconcile(args) => reconcile::reconcile(&args).await,
         Command::Import(args) => import::import(&args).await,
         Command::Login(args) => add::login(&args).await,
         Command::Summary(args) => summary::summary(&args).await,

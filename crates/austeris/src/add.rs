@@ -605,7 +605,7 @@ fn said_in_a_terminal(json: &serde_json::Value) -> Option<String> {
 /// The person's today rather than the server's: the server reckons days in
 /// UTC, and a lunch typed in Asunción after nine in the evening would land on
 /// tomorrow.
-fn day(given: Option<&str>) -> String {
+pub(crate) fn day(given: Option<&str>) -> String {
     given.map_or_else(|| chrono::Local::now().date_naive().to_string(), ToOwned::to_owned)
 }
 

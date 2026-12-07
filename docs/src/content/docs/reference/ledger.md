@@ -1146,5 +1146,18 @@ Exchanged 600000 PYG from Cash for 100 USD into Dollars on 2026-09-25
   at 6000 PYG per USD; the day's rate was 5900.28 PYG per USD (bcp, 2026-09-24, a day old); the exchange kept 9972 PYG
 ```
 
+`austeris reconcile` [reconciles](#reconciliation) an account, named the same
+way, with what its bank shows - `--on YYYY-MM-DD` for a day other than today.
+A difference names the days of the week before with nothing recorded:
+
+```console
+$ austeris reconcile wallet 1245000
+Wallet reconciled on 2026-12-07: -5000 PYG posted as Unaccounted
+  nothing was recorded on 2026-12-02 - the difference may be there
+
+$ austeris reconcile card 8000000
+Card agrees with the bank on 2026-12-07; nothing posted
+```
+
 `AUSTERIS_URL` points it at an installation other than
 `http://127.0.0.1:8084`.
