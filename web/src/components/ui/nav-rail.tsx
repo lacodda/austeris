@@ -216,8 +216,8 @@ function NavRailEntry({
               // button, and it is a location, not an action.
               active &&
                 (layout === 'bar'
-                  ? 'text-accent-2 hover:bg-transparent'
-                  : 'bg-accent-soft text-text [&_svg]:text-accent'),
+                  ? 'text-accent-2 hover:bg-transparent forced-selected'
+                  : 'bg-accent-soft text-text [&_svg]:text-accent forced-selected'),
             ),
       ),
       children: (
@@ -279,7 +279,7 @@ export function NavGroup({
 }) {
   if (collapsed) {
     return (
-      <div className={cn('mx-auto my-2 h-px w-5 shrink-0 bg-line', className)} {...props}>
+      <div className={cn('mx-auto my-2 h-px w-5 shrink-0 bg-line forced-fill', className)} {...props}>
         <span className="sr-only">{children}</span>
       </div>
     )

@@ -74,7 +74,7 @@ export const ActionBarButton = Base.Button
 /** A rule between groups of actions. Decorative, and announced as a separator
  * rather than as a control. */
 export function ActionBarSeparator({ className, ...props }: Base.Separator.Props) {
-  return <Base.Separator className={cn('mx-1 h-5 w-px shrink-0 bg-line', className)} {...props} />
+  return <Base.Separator className={cn('mx-1 h-5 w-px shrink-0 bg-line forced-fill', className)} {...props} />
 }
 
 /** A group of related actions inside the bar - the three alignment buttons, a

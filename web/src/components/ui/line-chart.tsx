@@ -132,7 +132,7 @@ export function LineChart({
             <div key={tick} className="pointer-events-none absolute inset-x-0" style={{ top: `${y}%` }}>
               {/* Solid hairline: a dashed rule reads as a threshold or a
                 * projection, and this is neither. */}
-              <div className="h-px w-full bg-chart-grid" />
+              <div className="h-px w-full bg-chart-grid forced-fill" />
               {/* Outside the plot, in the gutter the variant reserves: a label
                 * drawn over the series is a label crossed out by it. */}
               <span className="absolute -top-1.5 left-full pl-1.5 text-2xs leading-none text-faint tabular-nums">

@@ -43,7 +43,7 @@ axum = "0.8.9"
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "serde"] }
 clap = { version = "4.6.10", features = ["derive"] }
 # Session tokens come from the OS entropy source, not from a counter.
-rand = "0.10.3"
+rand = "0.10.4"
 # Reading a password without echoing it is terminal handling that differs per
 # platform - the one case where twenty lines of our own would be twenty lines
 # of termios and console-mode bugs.
@@ -57,13 +57,13 @@ roxmltree = "0.21.2"
 # aws-lc-rs and a C toolchain into the arm64 image build; the provider is ring,
 # already here for sqlx, and austeris_common::http installs it.
 reqwest = { version = "0.13.5", default-features = false, features = ["stream", "query", "rustls-no-provider"] }
-rustls = { version = "0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
+rustls = { version = "0.23.48", default-features = false, features = ["ring", "std", "tls12"] }
 serde = { version = "1.0.229", features = ["derive"] }
 # `arbitrary_precision` is what actually keeps a price whole. Without it
 # serde_json parses every JSON number into an f64 first, and 61234.567890123456
 # arrives as 61234.56789012346 - before `Decimal` is ever involved. Verified by
 # removing it: two tests in market go red (ADR 0004).
-serde_json = { version = "1.0.154", features = ["arbitrary_precision"] }
+serde_json = { version = "1.0.157", features = ["arbitrary_precision"] }
 prost = "0.14.6"
 # Money and quantities are decimal, never binary floating point (ADR 0004):
 # a column of floats does not add up, and a ledger that drifts is not a ledger.

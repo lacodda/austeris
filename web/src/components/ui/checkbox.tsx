@@ -80,11 +80,11 @@ export function Checkbox({
       className={cn(
         // `group` is what the two marks below hang their state off: the
         // indeterminate one belongs to the element, not to a prop.
-        'group flex size-4 shrink-0 items-center justify-center rounded-xs border border-line-2 bg-transparent',
+        'group flex size-4 shrink-0 items-center justify-center rounded-xs border border-edge bg-transparent',
         'transition-colors',
         'hover:border-accent',
-        'data-[checked]:border-accent data-[checked]:bg-accent',
-        'data-[indeterminate]:border-accent data-[indeterminate]:bg-accent',
+        'data-[checked]:border-accent data-[checked]:bg-accent data-[checked]:forced-selected',
+        'data-[indeterminate]:border-accent data-[indeterminate]:bg-accent data-[indeterminate]:forced-selected',
         'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
         'disabled:cursor-not-allowed disabled:opacity-50',
         // Without a label the box is the whole control, so the caller's

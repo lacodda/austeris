@@ -132,7 +132,7 @@ export function TableRow({ selected = false, className, ...props }: TableRowProp
       aria-selected={selected || undefined}
       className={cn(
         'border-b border-line transition-colors last:border-b-0',
-        selected ? 'bg-accent-soft' : 'hover:bg-soft',
+        selected ? 'bg-accent-soft forced-selected' : 'hover:bg-soft',
         className,
       )}
       {...props}
