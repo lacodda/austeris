@@ -54,8 +54,10 @@ the money it could not convert instead of quietly leaving it out.
   buttons for the coffee and the bus, yesterday's entry again with one press.
 - **A REST surface that describes itself** at `/docs`, so a script of yours is a
   first-class client.
-- **On your own machine.** `docker compose up` and it is running; no account
-  anywhere else.
+- **On your own machine, and not lost with it.** `docker compose up` and it is
+  running; no account anywhere else. It copies the books every day and before
+  every upgrade, each copy one file in a format that is written down, and one
+  command puts it back. `austeris doctor` says what is not as it should be.
 
 ## Install
 
