@@ -312,6 +312,20 @@ pub async fn create_person(pool: &PgPool, email: &str, password: &str) -> Result
     )
 }
 
+/// This service's share of the platform's `OpenAPI` document.
+///
+/// The paths are the public ones - what a client calls through the gateway -
+/// rather than the internal ones this router listens on. A document describing
+/// `/auth/login` would be accurate about the compose network and useless to
+/// everyone outside it.
+#[derive(utoipa::OpenApi)]
+#[openapi(
+    paths(login, logout, logout_everywhere, me),
+    components(schemas(Credentials, Identity)),
+    tags((name = "auth", description = "Signing in, signing out, and asking who you are")),
+)]
+pub struct ApiDoc;
+
 #[cfg(test)]
 mod tests {
     use axum::http::{Request, header};
@@ -361,17 +375,3 @@ mod tests {
         assert!(cookie.starts_with("austeris_session=;"), "the value must be cleared: {cookie}");
     }
 }
-
-/// This service's share of the platform's `OpenAPI` document.
-///
-/// The paths are the public ones - what a client calls through the gateway -
-/// rather than the internal ones this router listens on. A document describing
-/// `/auth/login` would be accurate about the compose network and useless to
-/// everyone outside it.
-#[derive(utoipa::OpenApi)]
-#[openapi(
-    paths(login, logout, logout_everywhere, me),
-    components(schemas(Credentials, Identity)),
-    tags((name = "auth", description = "Signing in, signing out, and asking who you are")),
-)]
-pub struct ApiDoc;
