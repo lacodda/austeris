@@ -104,7 +104,7 @@ impl Seeded {
             println!("  A demo household was created. Everything in it is made up.");
         } else {
             println!(
-                "  The demo household is here; {} new entries and {} new trades bring it up to today.",
+                "  The demo household is here, brought up to today: new entries {}, new trades {}.",
                 self.entries, self.trades
             );
         }
