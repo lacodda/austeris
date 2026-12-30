@@ -66,19 +66,25 @@ impl Keeping {
     }
 
     /// Takes today's copy unless there is one, and clears out the ones that
-    /// have had their time.
+    /// have had their time. `false` when there is nothing to copy yet.
     ///
     /// # Errors
     ///
     /// When the copy cannot be taken or the folder cannot be read.
-    pub async fn today(&self, config: &Config) -> Result<()> {
+    pub async fn today(&self, config: &Config) -> Result<bool> {
         let path = self.dir.join(daily(Utc::now().date_naive()));
         if path.exists() {
-            return Ok(());
+            return Ok(true);
         }
+        let mut connection = db::connection(config, "austeris-backup").await?;
+        if dump::holds(&mut connection).await?.is_none() {
+            return Ok(false);
+        }
+        drop(connection);
         let (_, rows) = take(config, &path).await?;
         tracing::info!(copy = %path.display(), "kept a copy of the books: {}", summary(&rows));
-        self.clear_out()
+        self.clear_out()?;
+        Ok(true)
     }
 
     /// Takes a copy when this version is about to change the database.
@@ -165,14 +171,19 @@ impl Keeping {
 ///
 /// Asked every hour rather than once a day: a machine switched off at night
 /// has its copy an hour after it is back, and one that failed is tried again.
+/// A new installation is asked again in seconds: in a process of its own this
+/// starts beside the services, before they have made anything to copy.
 pub async fn every_day(config: Config, keeping: Keeping) {
-    let mut hourly = tokio::time::interval(Duration::from_hours(1));
-    hourly.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
-        hourly.tick().await;
-        if let Err(error) = keeping.today(&config).await {
-            tracing::error!(error = format!("{error:#}"), "no copy of the books was kept today; trying again in an hour");
-        }
+        let wait = match keeping.today(&config).await {
+            Ok(true) => Duration::from_hours(1),
+            Ok(false) => Duration::from_secs(5),
+            Err(error) => {
+                tracing::error!(error = format!("{error:#}"), "no copy of the books was kept today; trying again in an hour");
+                Duration::from_hours(1)
+            }
+        };
+        tokio::time::sleep(wait).await;
     }
 }
 

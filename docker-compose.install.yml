@@ -224,9 +224,14 @@ services:
       - ${AUSTERIS_BACKUPS:-backups}:/backups
     group_add:
       - "${AUSTERIS_INBOX_GID:-1000}"
-    # It serves nothing, so there is nothing to ask whether it is ready.
+    # It serves nothing to ask whether it is ready. What says it does its work
+    # is a copy no older than two days.
     healthcheck:
-      disable: true
+      test: ["CMD-SHELL", "find /backups -name 'austeris-*' -mtime -2 | grep -q ."]
+      interval: 15s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
 
 volumes:
   db-data:

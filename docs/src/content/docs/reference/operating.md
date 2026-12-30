@@ -66,7 +66,7 @@ taken in from ([Imports](/austeris/reference/imports/#the-folder)). Made once by
 the stand's own user, group-writable - the container joins that user's group:
 
 ```console
-$ ssh pi 'cd /srv/austeris && mkdir -p "inbox/owner@example.com" && chmod -R g+w inbox'
+$ ssh server 'cd /srv/austeris && mkdir -p "inbox/owner@example.com" && chmod -R g+w inbox'
 ```
 
 A receipt copied into `inbox/<your sign-in address>/` from another machine is

@@ -41,8 +41,9 @@ $ echo 'AUSTERIS_BACKUPS=./backups' >> .env
 $ docker compose up -d
 ```
 
-With a container per service, the `backup` container keeps the daily copies.
-The one before an upgrade is yours to take there, because each service brings
+With a container per service, the `backup` container keeps the daily copies,
+and shows as unhealthy in `docker compose ps` when the newest is over two days
+old. The one before an upgrade is yours to take there, because each service brings
 its own part of the database up as it starts:
 
 ```console
@@ -62,7 +63,7 @@ Copied 1 person, 1340 entries, 9812 rows in all.
 which is the short way off the machine:
 
 ```console
-$ ssh pi 'cd /srv/austeris && docker compose exec -T austeris austeris backup -' > austeris.jsonl.gz
+$ ssh server 'cd /srv/austeris && docker compose exec -T austeris austeris backup -' > austeris.jsonl.gz
 ```
 
 Older versions of PowerShell rewrite what goes through `>`; there, copy the file

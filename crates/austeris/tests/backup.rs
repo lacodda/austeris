@@ -425,3 +425,38 @@ async fn an_upgrade_begins_with_a_copy_or_does_not_begin() {
     drop(again);
     assert_eq!(kept(), names);
 }
+
+#[tokio::test]
+async fn a_new_installation_is_copied_once_there_is_something_to_copy() {
+    let Some(server) = server() else { return };
+    let home = Installation::new(&server, "daily").await;
+    let copies = home.folder.join("copies");
+
+    // As compose starts it: beside the services, on a database that has
+    // nothing in it yet, and nobody to restart it when that is an error.
+    let mut keeping = home
+        .command(&["backup", "--daily"])
+        .env("AUSTERIS_BACKUP_DIR", &copies)
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("running austeris");
+    // Only what has its name: one being written is called something else.
+    let copy = copies.join(format!("austeris-{}.jsonl.gz", chrono::Utc::now().date_naive()));
+    tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+    let early = copy.exists();
+    home.run(&["migrate"]);
+    home.run(&["demo"]);
+    let mut waited = 0;
+    while !copy.exists() && waited < 20 {
+        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+        waited += 1;
+    }
+    keeping.kill().expect("stopping it");
+    let output = keeping.wait_with_output().expect("what it said");
+
+    assert!(!early, "a copy of nothing was kept");
+    assert!(copy.exists(), "no copy in {waited} seconds: {}", said(&output));
+    assert_eq!(said(&output), "", "it complained of a new installation");
+    home.run(&["restore", "--check", copy.to_str().expect("a path")]);
+}

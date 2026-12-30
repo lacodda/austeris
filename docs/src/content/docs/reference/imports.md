@@ -199,7 +199,7 @@ copies files. [turnout](https://github.com/lacodda/turnout) sends only what is
 new, and makes each file appear whole:
 
 ```console
-$ turnout copy Receipts "pi:/srv/austeris/inbox/owner@example.com"
+$ turnout copy Receipts "server:/srv/austeris/inbox/owner@example.com"
 ```
 
 ## From a terminal
