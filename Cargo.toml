@@ -53,11 +53,10 @@ rpassword = "7.5.5"
 roxmltree = "0.21.2"
 # TLS for what leaves the machine: a price source is an HTTPS endpoint on the
 # internet, and `austeris add` may talk to an installation behind a TLS
-# terminator. `rustls-no-provider` rather than `rustls`, which would bring
-# aws-lc-rs and a C toolchain into the arm64 image build; the provider is ring,
-# already here for sqlx, and austeris_common::http installs it.
-reqwest = { version = "0.13.5", default-features = false, features = ["stream", "query", "rustls-no-provider"] }
-rustls = { version = "0.23.48", default-features = false, features = ["ring", "std", "tls12"] }
+# terminator. rustls over aws-lc-rs, which exchanges keys a quantum computer
+# cannot take apart later - and the same for sqlx below, so there is one
+# cryptography library in the binary rather than two.
+reqwest = { version = "0.13.5", default-features = false, features = ["stream", "query", "rustls"] }
 serde = { version = "1.0.229", features = ["derive"] }
 # `arbitrary_precision` is what actually keeps a price whole. Without it
 # serde_json parses every JSON number into an f64 first, and 61234.567890123456
@@ -72,7 +71,7 @@ prost = "0.14.6"
 rust-embed = { version = "8.14.0", features = ["mime-guess"] }
 rust_decimal = { version = "1.43.0", features = ["db-postgres", "serde-with-str", "serde-with-arbitrary-precision"] }
 sha2 = "0.11.3"
-sqlx = { version = "0.9", features = ["runtime-tokio", "tls-rustls", "postgres", "migrate", "chrono", "uuid", "rust_decimal", "json"] }
+sqlx = { version = "0.9", features = ["runtime-tokio", "tls-rustls-aws-lc-rs", "postgres", "migrate", "chrono", "uuid", "rust_decimal", "json"] }
 thiserror = "2.0.21"
 tokio = { version = "1.54.1", features = ["full"] }
 # gRPC between services (ADR 0003). tonic 0.14 keeps the prost codec in its own

@@ -2,50 +2,40 @@
 //!
 //! Some calls leave the machine - a price source is an HTTPS endpoint on the
 //! internet, and `austeris add` may be pointed at an installation behind a TLS
-//! terminator - so every client speaks TLS. rustls needs its cryptography
-//! provider chosen before the first client is built, and reqwest panics when
-//! none is; choosing it here, once, is what lets every other module ask for a
-//! client without knowing that. `clippy.toml` refuses the other ways of making
-//! one.
+//! terminator - so every client speaks TLS, through the one cryptography
+//! library the binary carries. `clippy.toml` refuses the other ways of making
+//! a client, so what every call shares is said here and nowhere else.
 
-use std::sync::Once;
+use std::time::Duration;
 
-static PROVIDER: Once = Once::new();
+/// How long an address may take to accept a connection.
+///
+/// A machine that is off answers nothing at all, and without this the system
+/// keeps knocking for minutes. How long the answer itself may take is the
+/// caller's to say: an import is slower than a price.
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// A client for plain HTTP and HTTPS alike.
+///
+/// # Panics
+///
+/// When the machine's TLS cannot be set up at all, as [`reqwest::Client::new`]
+/// does.
 #[must_use]
 #[allow(clippy::disallowed_methods, reason = "this is the one place a client is built")]
 pub fn client() -> reqwest::Client {
-    install_provider();
-    reqwest::Client::new()
-}
-
-/// Makes `ring` the process's TLS provider, once.
-///
-/// `ring` rather than reqwest's default, `aws-lc-rs`: sqlx already brings
-/// `ring` in for its own TLS, and a second cryptography library would be a C
-/// toolchain the arm64 image has to build.
-fn install_provider() {
-    PROVIDER.call_once(|| {
-        // An error means a provider is already installed - by a test harness or
-        // another library - which is the state this function exists to reach.
-        //
-        // rustls 0.23.48 deprecates the ring provider for lacking post-quantum
-        // key exchange. Moving to aws-lc-rs brings a C build into the arm64
-        // image and should move sqlx's connection with it, so it is a step of
-        // its own; until then ring stays, as it is under sqlx.
-        #[allow(deprecated, reason = "ring stays until TLS moves to aws-lc-rs as a whole, sqlx included")]
-        let provider = rustls::crypto::ring::default_provider();
-        let _ = provider.install_default();
-    });
+    reqwest::Client::builder()
+        .connect_timeout(CONNECT_TIMEOUT)
+        .build()
+        .expect("setting up TLS for outgoing calls")
 }
 
 #[cfg(test)]
 mod tests {
     #[test]
-    fn a_client_can_be_built_without_anyone_installing_a_provider_first() {
-        // reqwest panics right here when no provider is installed.
+    fn a_client_speaks_tls_with_nobody_setting_it_up_first() {
+        // reqwest panics right here when the build has no cryptography
+        // provider to fall back to.
         let _client = super::client();
-        assert!(rustls::crypto::CryptoProvider::get_default().is_some());
     }
 }
