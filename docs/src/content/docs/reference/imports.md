@@ -194,6 +194,14 @@ $ mkdir -p "inbox/owner@example.com/Visa Debit" && chmod -R g+w inbox
 A file that cannot be moved is still read and booked, said once in the log, and
 left alone after that.
 
+A folder of receipts on another machine can be carried over with anything that
+copies files. [turnout](https://github.com/lacodda/turnout) sends only what is
+new, and makes each file appear whole:
+
+```console
+$ turnout copy Receipts "pi:/srv/austeris/inbox/owner@example.com"
+```
+
 ## From a terminal
 
 ```console

@@ -277,6 +277,114 @@ fn variables_in(text: &str) -> Vec<String> {
     found
 }
 
+/// The quoted value of `key: 'value'` in the documentation site's config.
+fn site_setting(config: &str, key: &str) -> Option<String> {
+    config.lines().find_map(|line| {
+        let value = line.trim().strip_prefix(key)?.strip_prefix(':')?.trim().trim_end_matches(',');
+        let quoted = value.strip_prefix(['\'', '"'])?.strip_suffix(['\'', '"'])?;
+        Some(quoted.to_owned())
+    })
+}
+
+/// Every link written from the root of the site on a page: Markdown links and
+/// `href`s, outside code.
+fn root_links(page: &str) -> Vec<String> {
+    let mut fenced = false;
+    let mut found = Vec::new();
+    for line in page.lines() {
+        if line.trim_start().starts_with("```") {
+            fenced = !fenced;
+            continue;
+        }
+        if fenced {
+            continue;
+        }
+        // The odd pieces between backticks are code.
+        for prose in line.split('`').step_by(2) {
+            for (marker, end) in [("](/", ')'), ("href=\"/", '"')] {
+                let mut rest = prose;
+                while let Some(at) = rest.find(marker) {
+                    // From the slash the marker ends with.
+                    let target = &rest[at + marker.len() - 1..];
+                    let target = &target[..target.find(end).unwrap_or(target.len())];
+                    found.push(target.to_owned());
+                    rest = &rest[at + marker.len()..];
+                }
+            }
+        }
+    }
+    found
+}
+
+/// Every page of the documentation site, by the path it is served under.
+fn documentation_pages() -> Vec<(String, String)> {
+    let root = repo_root().join("docs/src/content/docs");
+    let mut found = Vec::new();
+    let mut queue = vec![(root, String::new())];
+    while let Some((dir, prefix)) = queue.pop() {
+        for entry in fs::read_dir(&dir).expect("reading the documentation pages").flatten() {
+            let name = entry.file_name().into_string().expect("a UTF-8 file name");
+            if entry.path().is_dir() {
+                queue.push((entry.path(), format!("{prefix}{name}/")));
+            } else if let Some(stem) = name.strip_suffix(".mdx").or_else(|| name.strip_suffix(".md")) {
+                let slug = if stem == "index" { prefix.clone() } else { format!("{prefix}{stem}/") };
+                found.push((slug, fs::read_to_string(entry.path()).expect("reading a page")));
+            }
+        }
+    }
+    found
+}
+
+#[test]
+fn the_docs_site_agrees_with_itself_about_where_it_lives() {
+    // Two arrangements work: a project site under `owner.github.io/name`, with
+    // `base: '/name'`, or a domain of its own named in `public/CNAME`, with no
+    // base. A mixture builds without a word and breaks in the browser: every
+    // page asks for its stylesheet under a path nothing serves. The links in
+    // the pages are written by hand and rewritten by nothing, so they follow
+    // the same address or lead off the site.
+    let config = read("docs/astro.config.mjs");
+    let site = site_setting(&config, "site").expect("docs/astro.config.mjs sets no `site`");
+    let base = site_setting(&config, "base").unwrap_or_default();
+    let base = base.trim_matches('/');
+    let host = site.trim_start_matches("https://").trim_end_matches('/');
+
+    if let Ok(domain) = fs::read_to_string(repo_root().join("docs/public/CNAME")) {
+        assert_eq!(domain.trim(), host, "public/CNAME names another domain than the site is built for");
+        assert!(base.is_empty(), "a domain of its own is served from the root; `base` is `/{base}`");
+    } else {
+        assert!(host.ends_with(".github.io"), "the site is built for {host}, and no public/CNAME names it");
+        assert_eq!(base, "austeris", "a project site is served under the repository's name");
+    }
+
+    let prefix = if base.is_empty() { "/".to_owned() } else { format!("/{base}/") };
+    let homepage = manifest_field(&read("Cargo.toml"), "[workspace.package]", "homepage").expect("the workspace has no homepage");
+    assert_eq!(
+        homepage,
+        format!("https://{host}{prefix}"),
+        "the homepage in Cargo.toml is not where the site lives"
+    );
+
+    let pages = documentation_pages();
+    let mut checked = 0;
+    for (slug, page) in &pages {
+        for link in root_links(page) {
+            let path = link.split(['#', '?']).next().unwrap_or_default();
+            let Some(target) = path.strip_prefix(&prefix) else {
+                panic!("{slug}: `{link}` leaves the site; links start with `{prefix}`");
+            };
+            // The API reference is generated at build time from the binary.
+            let generated = target.starts_with("api/");
+            assert!(
+                generated || pages.iter().any(|(served, _)| served == target),
+                "{slug}: `{link}` leads to no page"
+            );
+            checked += 1;
+        }
+    }
+    assert!(checked > 0, "no link was found in the documentation; the search is looking in the wrong place");
+}
+
 /// Every `.rs` file under a directory.
 fn rust_sources(root: &Path) -> Vec<PathBuf> {
     let mut found = Vec::new();
@@ -309,6 +417,18 @@ fn the_changelog_covers_the_version_being_shipped() {
     assert!(
         changelog.contains(&heading),
         "CHANGELOG.md has no `{heading}` section; run `git-cliff --tag v{version}` before tagging"
+    );
+}
+
+#[test]
+fn the_install_guide_pins_the_version_being_shipped() {
+    // The guide tells a stranger to pin a version, and shows one. It showed
+    // 0.7.0 for twelve releases: whoever copied it installed austeris without
+    // a web interface.
+    let version = workspace_version();
+    assert!(
+        read("docs/src/content/docs/getting-started.md").contains(&format!("\nAUSTERIS_VERSION={version}\n")),
+        "getting-started.md pins another version than {version}"
     );
 }
 

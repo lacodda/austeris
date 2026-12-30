@@ -22,7 +22,7 @@ generated on the spot, so there is no default password to forget to change.
 Pin a version there too once you are past a first look:
 
 ```ini
-AUSTERIS_VERSION=0.7.0
+AUSTERIS_VERSION=0.19.0
 ```
 
 Two containers start: PostgreSQL, and austeris running every service in one
@@ -48,6 +48,24 @@ $ docker compose logs austeris
 Set `AUSTERIS_FIRST_USER` before the first start to use your own address. Once
 an account exists, restarting creates nothing and prints nothing - a restart is
 not a way to mint credentials.
+
+## Your books, kept
+
+austeris copies the books every day, and before every upgrade that changes the
+database, into a volume of its own - and will not upgrade when it cannot. A
+copy is one file, and one command puts it back:
+[Copies and restoring](/austeris/reference/backup/) says how, and how to have
+the copies in a folder your own backups reach.
+
+When something looks off, ask what an operator would go and look at:
+
+```console
+$ docker compose exec austeris austeris doctor
+```
+
+It says which services answer, whether the prices are coming, when the books
+were last copied and how much room is left - see
+[Doctor](/austeris/reference/doctor/).
 
 ## Look around first
 
@@ -96,7 +114,8 @@ $ docker compose --profile split up -d
 ```
 
 Both shapes use the same image and the same database volume, so switching keeps
-the books. Run one at a time: both publish the same port. See
+the books. Run one at a time: both publish the same port, so stop the one that
+is up first, with `docker compose down`. See
 [Architecture](/austeris/concepts/architecture/) for what differs between them -
 very little.
 
