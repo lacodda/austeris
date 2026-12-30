@@ -69,7 +69,20 @@ Either way it prints how to sign in:
   sent on to the cold wallet. A USDT rate for every day values the exchange's
   money, and a snapshot six weeks in gives *now* something to be compared with.
 
-Everything it writes is marked with the source `demo`.
+- **Two payments to sort** - cash nobody wrote down, and a card payment to a
+  shop whose name says nothing - under Entries, Unsorted.
+- **A look at the bank six days ago:** the everyday account agreed with it, and
+  the wallet was 3.40 short, which is in the books as money unaccounted for.
+- **A payday** on the first of next month, with two bills before it, and a last
+  visit a week ago - so the overview says what is free to spend each day, and
+  what changed since.
+- **Two receipts read in** from a trip to Asuncion: one paid by the travel card
+  and held until the bank says what it took, one paid in cash and waiting to be
+  told from which account.
+
+Every screen of the web interface has something on it. What the demo writes is
+marked with the source `demo`, and the entry of the receipt with `imports`, as
+any receipt's is.
 
 ## What it will not do
 

@@ -21,9 +21,11 @@ use std::sync::Arc;
 
 use anyhow::{Context, Result, bail};
 use austeris_common::{Actor, Config, db};
+use austeris_dashboard::repository::{self as dashboard, PaydayPlan};
+use austeris_imports::{book::Said, model::Origin, receive, repository as imports};
 use austeris_ledger::exchange::{self, Money};
 use austeris_ledger::model::{AccountKind, CounterpartyKind, EntryStatus, Flow, Purpose};
-use austeris_ledger::repository::{self as ledger, CounterpartyChoice, EntryChanges, EntryFilter, NewEntry, NewLine, NewPlace, Side};
+use austeris_ledger::repository::{self as ledger, CounterpartyChoice, EntryChanges, EntryFilter, NewEntry, NewLine, NewPlace, Reconciling, Side};
 use austeris_market::model::Kind;
 use austeris_market::repository as market;
 use austeris_portfolio::model::{TradeBody, TradeKind};
@@ -72,6 +74,10 @@ pub struct Books {
     pub ledger: PgPool,
     /// Instruments and prices.
     pub market: PgPool,
+    /// What the first screen keeps of its own: visits, a payday, its bills.
+    pub dashboard: PgPool,
+    /// Receipts - when the installation runs the imports.
+    pub imports: Option<PgPool>,
     /// Trades and snapshots - when the installation runs the portfolio.
     pub portfolio: Option<PgPool>,
 }
@@ -131,15 +137,23 @@ pub async fn run() -> Result<()> {
         }
     };
 
+    let module = |service: Service| {
+        let open = &open;
+        async move {
+            if service.is_switched_off() {
+                return Ok::<_, anyhow::Error>(None);
+            }
+            open(service).await.map(Some)
+        }
+    };
+
     let books = Books {
         identity: open(Service::Identity).await?,
         ledger: open(Service::Ledger).await?,
         market: open(Service::Market).await?,
-        portfolio: if Service::Portfolio.is_switched_off() {
-            None
-        } else {
-            Some(open(Service::Portfolio).await?)
-        },
+        dashboard: open(Service::Dashboard).await?,
+        imports: module(Service::Imports).await?,
+        portfolio: module(Service::Portfolio).await?,
     };
     seed(&books).await?.report();
     Ok(())
@@ -198,7 +212,102 @@ pub async fn seed(books: &Books) -> Result<Seeded> {
         Some(pool) => portfolio(&books.ledger, &books.market, pool, owner, first, today).await?,
         None => 0,
     };
+
+    // The rest of the screens: what waits to be sorted, what the bank said,
+    // what is left until payday, and receipts read in. After the trades,
+    // whose money a reconciled balance has in it.
+    household.drafts(&books.ledger, owner, today).await?;
+    household.reconciled(&books.ledger, owner, today).await?;
+    until_payday(&books.dashboard, owner, today).await?;
+    if let Some(pool) = &books.imports {
+        household.receipts(&books.ledger, pool, owner, today).await?;
+    }
     Ok(Seeded { created, entries, trades })
+}
+
+/// What the household expects on the first of the month.
+const SALARY: i64 = 4_000;
+
+/// When the household is next paid and what it has to pay before then, and
+/// that it last looked a week ago - so the first screen says what is free to
+/// spend a day and what changed since.
+///
+/// Said when nothing is, and again when the payday it said has passed; one a
+/// person said while trying the demo is theirs.
+async fn until_payday(pool: &PgPool, owner: Uuid, today: NaiveDate) -> Result<()> {
+    dashboard::welcome(pool, owner, "EUR").await?;
+    if dashboard::previous_visit(pool, owner, today).await?.is_none() {
+        dashboard::visit(pool, owner, today - Days::new(7)).await?;
+    }
+
+    let ours = |plan: &PaydayPlan| plan.amount == Some(Decimal::from(SALARY)) && plan.currency.as_deref() == Some("EUR");
+    match dashboard::payday(pool, owner).await? {
+        Some(plan) if plan.on_date >= today || !ours(&plan) => return Ok(()),
+        Some(_) => {
+            dashboard::forget_payday(pool, owner).await?;
+        }
+        None => {}
+    }
+    let next = today
+        .with_day(1)
+        .and_then(|first| first.checked_add_months(chrono::Months::new(1)))
+        .context("there is no next month")?;
+    let plan = PaydayPlan {
+        on_date: next,
+        amount: Some(Decimal::from(SALARY)),
+        currency: Some("EUR".to_owned()),
+    };
+    dashboard::set_payday(pool, owner, &plan).await?;
+    for (name, cents, days_before) in [("Internet", 29_90, 4), ("Phone", 18_00, 2)] {
+        let due = (next - Days::new(days_before)).max(today);
+        dashboard::add_bill(pool, owner, name, Decimal::new(cents, 2), "EUR", due).await?;
+    }
+    Ok(())
+}
+
+/// An electronic invoice in the shape SIFEN gives one, which is what the
+/// imports module reads: made up, like everything here.
+struct Invoice {
+    on: NaiveDate,
+    number: &'static str,
+    shop: &'static str,
+    city: &'static str,
+    /// SIFEN's code for how it was paid: 1 is cash, 4 a debit card.
+    paid_by: u8,
+    items: &'static [(&'static str, u32)],
+}
+
+impl Invoice {
+    fn xml(&self) -> String {
+        let total: u32 = self.items.iter().map(|(_, amount)| amount).sum();
+        let mut items = String::new();
+        for (what, amount) in self.items {
+            let _ = write!(
+                items,
+                "<gCamItem><dDesProSer>{what}</dDesProSer><dDesUniMed>UNI</dDesUniMed><dCantProSer>1</dCantProSer>\
+                 <gValorItem><dTotBruOpeItem>{amount}</dTotBruOpeItem>\
+                 <gValorRestaItem><dTotOpeItem>{amount}</dTotOpeItem></gValorRestaItem></gValorItem></gCamItem>"
+            );
+        }
+        format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
+             <!-- Made up for austeris's demo: no such shop, no such sale. -->\n\
+             <rDE xmlns=\"{namespace}\"><DE>\
+             <gTimb><iTiDE>1</iTiDE><dEst>001</dEst><dPunExp>001</dPunExp><dNumDoc>{number}</dNumDoc></gTimb>\
+             <gDatGralOpe><dFeEmiDE>{on}T18:20:00</dFeEmiDE><gOpeCom><cMoneOpe>PYG</cMoneOpe></gOpeCom>\
+             <gEmis><dNomEmi>{shop}</dNomEmi><dDesCiuEmi>{city}</dDesCiuEmi></gEmis></gDatGralOpe>\
+             <gDtipDE><gCamCond><iCondOpe>1</iCondOpe><gPaConEIni><iTiPago>{paid_by}</iTiPago>\
+             <dMonTiPag>{total}</dMonTiPag><cMoneTiPag>PYG</cMoneTiPag></gPaConEIni></gCamCond>{items}</gDtipDE>\
+             <gTotSub><dTotOpe>{total}</dTotOpe><dTotGralOpe>{total}</dTotGralOpe></gTotSub>\
+             </DE></rDE>\n",
+            namespace = austeris_imports::sifen::NAMESPACE,
+            number = self.number,
+            on = self.on,
+            shop = self.shop,
+            city = self.city,
+            paid_by = self.paid_by,
+        )
+    }
 }
 
 /// Posts the card payments held for longer than a bank takes, as of today.
@@ -558,7 +667,7 @@ impl Household {
         // the everyday account comes to about 3 750, and a salary short of
         // that left the account below nothing by the last day of a month.
         if day.day() == 1 {
-            earn("salary", self.salary, Some(shops.employer), Decimal::from(4_000), "Salary");
+            earn("salary", self.salary, Some(shops.employer), Decimal::from(SALARY), "Salary");
         }
         if day.day() == 18 && !day.month().is_multiple_of(3) {
             earn("side", self.side_work, None, dice.cents(250, 620), "Invoice paid");
@@ -566,6 +675,87 @@ impl Household {
 
         out.extend(self.transfers(day));
         out
+    }
+
+    /// Two payments nobody has said the purpose of: money out of the wallet,
+    /// and a card payment to a shop whose name says nothing - so there is
+    /// something to sort. By a key without a day, so one that a person sorted
+    /// is not made a second time.
+    async fn drafts(&self, pool: &PgPool, owner: Uuid, today: NaiveDate) -> Result<()> {
+        for (key, account, cents, days_ago, what) in [
+            ("wallet", self.cash, 12_50, 1, "Cash - what for?"),
+            ("card", self.everyday, 38_90, 3, "MRK*4471 ONLINE"),
+        ] {
+            let day = today - Days::new(days_ago);
+            let mut entry = movement(day, key, (account, "EUR"), Side::Unsorted, Decimal::new(-cents, 2), what);
+            entry.idempotency_key = Some(format!("{SOURCE}:draft:{key}"));
+            ledger::post_entry(pool, owner, &demo(), &entry).await?;
+        }
+        Ok(())
+    }
+
+    /// Last week's look at the bank and into the wallet: the bank agreed, and
+    /// the wallet was a coffee short. Once for each account; a person's own
+    /// reconciliation is not followed by one of the demo's.
+    async fn reconciled(&self, pool: &PgPool, owner: Uuid, today: NaiveDate) -> Result<()> {
+        let on = today - Days::new(6);
+        for (account, short) in [(self.everyday, Decimal::ZERO), (self.cash, Decimal::new(3_40, 2))] {
+            if ledger::reconciliations(pool, owner, account).await?.is_none_or(|known| !known.is_empty()) {
+                continue;
+            }
+            let balances = ledger::balances(pool, owner, on).await?;
+            let Some(books) = balances.iter().find(|balance| balance.account_id == account) else {
+                continue;
+            };
+            if let Reconciling::NoCategory(error) = ledger::reconcile(pool, owner, &demo(), account, on, books.amount - short).await? {
+                return Err(error);
+            }
+        }
+        Ok(())
+    }
+
+    /// Two receipts from a week in Asuncion, in guaranies: the one paid by the
+    /// travel card is in the books, held until the bank says what it took in
+    /// dollars; the one paid in cash waits to be told from what.
+    async fn receipts(&self, ledger_pool: &PgPool, pool: &PgPool, owner: Uuid, today: NaiveDate) -> Result<()> {
+        let any = imports::Filter {
+            limit: 1,
+            ..imports::Filter::default()
+        };
+        if !imports::documents(pool, owner, any).await?.is_empty() {
+            return Ok(());
+        }
+        let on = today - Days::new(1);
+        // What a guarani was worth in dollars, near enough: the receipt paid
+        // from an account in dollars is valued at it.
+        ledger::record_rate(ledger_pool, "PYG", "USD", on, Decimal::new(136, 6), SOURCE).await?;
+
+        let books = austeris_imports::ledger::Local(Arc::new(austeris_ledger::grpc::Service::in_process(ledger_pool.clone())));
+        let pharmacy = Invoice {
+            on,
+            number: "0000456",
+            shop: "FARMACIA DEL PUERTO",
+            city: "ASUNCION (DISTRITO)",
+            paid_by: 4,
+            items: &[("PROTECTOR SOLAR FPS 50", 89_000), ("AGUA MINERAL 2L", 9_000)],
+        };
+        let market = Invoice {
+            on,
+            number: "0001812",
+            shop: "MERCADO LA LOMA",
+            city: "ASUNCION (DISTRITO)",
+            paid_by: 1,
+            items: &[("CHIPA X 6", 18_000), ("YERBA MATE 500G", 21_500), ("NARANJA X KG", 7_400)],
+        };
+        let by_card = Said {
+            account: Some(self.travel),
+            category: Some(self.trips),
+            ..Said::default()
+        };
+        for (name, invoice, said) in [("farmacia.xml", pharmacy, by_card), ("mercado.xml", market, Said::default())] {
+            receive::receive(pool, &books, owner, name, invoice.xml().as_bytes(), Origin::Upload, said).await?;
+        }
+        Ok(())
     }
 
     /// Money moved between the household's own accounts on a day: the case
@@ -985,6 +1175,8 @@ mod tests {
             identity: pool(&format!("test_{name}_identity"), &austeris_identity::MIGRATOR).await?,
             ledger: pool(&format!("test_{name}_ledger"), &austeris_ledger::MIGRATOR).await?,
             market: pool(&format!("test_{name}_market"), &austeris_market::MIGRATOR).await?,
+            dashboard: pool(&format!("test_{name}_dashboard"), &austeris_dashboard::MIGRATOR).await?,
+            imports: Some(pool(&format!("test_{name}_imports"), &austeris_imports::MIGRATOR).await?),
             portfolio: Some(pool(&format!("test_{name}_portfolio"), &austeris_portfolio::MIGRATOR).await?),
         })
     }
@@ -1051,7 +1243,8 @@ mod tests {
         // Who it pays, a tag per trip, and nothing held for longer than a bank
         // takes to post it.
         let counterparties = austeris_ledger::repository::counterparties(&books.ledger, owner).await.expect("listing");
-        assert_eq!(counterparties.len(), 8);
+        // Eight of the household's own, and the pharmacy its receipt named.
+        assert_eq!(counterparties.len(), 9, "{counterparties:?}");
         assert!(counterparties.iter().all(|counterparty| counterparty.default_category_id.is_some()));
         let tags = austeris_ledger::repository::tags(&books.ledger, owner).await.expect("listing");
         assert!(!tags.is_empty() && tags.iter().all(|tag| tag.name.starts_with("trip-")), "{tags:?}");
@@ -1097,7 +1290,11 @@ mod tests {
         )
         .await
         .expect("listing entries");
-        let receipted: Vec<_> = shopped.iter().filter(|entry| !entry.attachments.is_empty()).collect();
+        // The receipt read in by the imports keeps its file too.
+        let receipted: Vec<_> = shopped
+            .iter()
+            .filter(|entry| !entry.attachments.is_empty() && entry.source.as_deref() == Some(super::SOURCE))
+            .collect();
         assert_eq!(receipted.len(), 1);
         assert_eq!(receipted[0].description, "groceries for the week");
         let history = austeris_ledger::repository::history(&books.ledger, owner, receipted[0].id)
@@ -1105,6 +1302,96 @@ mod tests {
             .expect("reading a history")
             .expect("a history");
         assert_eq!(history.len(), 3, "recorded, the receipt kept, the description put right: {history:#?}");
+    }
+
+    /// The screens the web interface has, each with something on it - and what
+    /// a person did with it left alone by the next run.
+    #[tokio::test]
+    async fn no_screen_of_the_demo_is_empty() {
+        use austeris_imports::model::State;
+        use austeris_ledger::repository as ledger;
+
+        let Some(books) = books("demo_screens").await else { return };
+        seed(&books).await.expect("seeding");
+        let owner = austeris_identity::routes::person(&books.identity, EMAIL)
+            .await
+            .expect("reading the household")
+            .expect("the household exists");
+        let today = Utc::now().date_naive();
+
+        // Entries: two to sort.
+        assert_eq!(ledger::unsorted_count(&books.ledger, owner).await.expect("counting"), 2);
+
+        // Accounts: one that agrees with its bank, and a wallet that was
+        // short, with the difference in the books - and both still agree.
+        let balances = ledger::balances(&books.ledger, owner, today).await.expect("balances");
+        let mut differences = Vec::new();
+        for name in ["Everyday", "Cash"] {
+            let account = balances.iter().find(|balance| balance.name == name).expect("the account").account_id;
+            let known = ledger::reconciliations(&books.ledger, owner, account)
+                .await
+                .expect("reading")
+                .expect("an account");
+            assert_eq!(known.len(), 1, "{name}: {known:?}");
+            differences.push(known[0].difference);
+            let off_by = balances
+                .iter()
+                .find(|balance| balance.name == name)
+                .and_then(|balance| balance.reconciled.as_ref());
+            assert_eq!(off_by.map(|reconciled| reconciled.off_by), Some(Decimal::ZERO), "{name}");
+        }
+        assert_eq!(differences, [Decimal::ZERO, Decimal::new(-340, 2)]);
+
+        // The first screen: a payday ahead, two bills before it, and a last
+        // look to say what changed since.
+        let payday = |pool: PgPool| async move { austeris_dashboard::repository::payday(&pool, owner).await.expect("reading") };
+        let plan = payday(books.dashboard.clone()).await.expect("a payday");
+        assert!(plan.on_date > today && plan.on_date <= today + chrono::Days::new(31), "{plan:?}");
+        let bills = austeris_dashboard::repository::bills(&books.dashboard, owner).await.expect("bills");
+        assert_eq!(bills.len(), 2);
+        assert!(bills.iter().all(|bill| bill.due_on >= today && bill.due_on <= plan.on_date), "{bills:?}");
+        let looked = austeris_dashboard::repository::previous_visit(&books.dashboard, owner, today)
+            .await
+            .expect("visits");
+        assert_eq!(looked, Some(today - chrono::Days::new(7)));
+
+        // Import: one receipt in the books, one waiting for an account.
+        let imports = books.imports.as_ref().expect("the imports");
+        let listed = |limit| austeris_imports::repository::Filter { limit, ..Default::default() };
+        let documents = austeris_imports::repository::documents(imports, owner, listed(10)).await.expect("listing");
+        let mut states: Vec<State> = documents.iter().map(austeris_imports::repository::Stored::state).collect();
+        states.sort_by_key(|state| *state == State::Waiting);
+        assert_eq!(states, [State::Booked, State::Waiting], "{documents:?}");
+
+        // Once the payday has passed it is said again, with its bills; and
+        // nothing else is made a second time.
+        let later = plan.on_date + chrono::Days::new(1);
+        super::until_payday(&books.dashboard, owner, later).await.expect("a run after payday");
+        assert!(payday(books.dashboard.clone()).await.is_some_and(|next| next.on_date > later));
+        assert_eq!(austeris_dashboard::repository::bills(&books.dashboard, owner).await.expect("bills").len(), 2);
+        seed(&books).await.expect("seeding again");
+        assert_eq!(ledger::unsorted_count(&books.ledger, owner).await.expect("counting"), 2);
+        assert_eq!(
+            austeris_imports::repository::documents(imports, owner, listed(10))
+                .await
+                .expect("listing")
+                .len(),
+            2
+        );
+
+        // What a person says is not argued with.
+        let theirs = austeris_dashboard::repository::PaydayPlan {
+            on_date: today,
+            amount: None,
+            currency: None,
+        };
+        austeris_dashboard::repository::set_payday(&books.dashboard, owner, &theirs)
+            .await
+            .expect("saying a payday");
+        super::until_payday(&books.dashboard, owner, today + chrono::Days::new(2))
+            .await
+            .expect("a run after it");
+        assert_eq!(payday(books.dashboard.clone()).await, Some(theirs));
     }
 
     #[tokio::test]

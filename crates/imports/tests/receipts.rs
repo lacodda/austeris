@@ -17,14 +17,13 @@ use std::time::Duration;
 use austeris_common::{Config, USER_HEADER, db};
 use austeris_imports::book::Said;
 use austeris_imports::inbox;
-use austeris_imports::ledger::{self, Account, Books, Counterparty, People, Posted, Rate};
+use austeris_imports::ledger::{Account, Books, Counterparty, Local, People, Posted, Rate};
 use austeris_imports::model::{Needed, Origin, State};
 use austeris_imports::receive::{self, Received};
 use austeris_imports::routes;
 use austeris_ledger::model::{AccountKind, EntryStatus, Flow, LineSide};
 use austeris_ledger::{grpc, repository};
-use austeris_proto::ledger::v1::ledger_service_server::LedgerService as _;
-use austeris_proto::ledger::v1::{FindCounterpartyRequest, ListAccountsRequest, PostEntryRequest, RateAtRequest};
+use austeris_proto::ledger::v1::PostEntryRequest;
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
 use chrono::NaiveDate;
@@ -61,67 +60,6 @@ async fn pool(schema: &str, migrator: &'static sqlx::migrate::Migrator) -> Optio
     Some(pool)
 }
 
-/// The ledger, called in this process through its own contract.
-#[derive(Clone)]
-struct Local(Arc<grpc::Service>);
-
-impl Books for Local {
-    async fn accounts(&self, owner: Uuid) -> Result<Vec<Account>, Status> {
-        let listed = self
-            .0
-            .list_accounts(tonic::Request::new(ListAccountsRequest { owner_id: owner.to_string() }))
-            .await?
-            .into_inner();
-        listed
-            .accounts
-            .into_iter()
-            .map(|account| {
-                Ok(Account {
-                    id: ledger::id(&account.id)?,
-                    name: account.name,
-                    kind: account.kind,
-                    currency: account.currency,
-                    closed: account.closed,
-                })
-            })
-            .collect()
-    }
-
-    async fn counterparty(&self, owner: Uuid, tax_id: Option<&str>, name: &str) -> Result<Option<Counterparty>, Status> {
-        let found = self
-            .0
-            .find_counterparty(tonic::Request::new(FindCounterpartyRequest {
-                owner_id: owner.to_string(),
-                tax_id: tax_id.unwrap_or_default().to_owned(),
-                name: name.to_owned(),
-            }))
-            .await?
-            .into_inner();
-        found.counterparty.map(ledger::counterparty).transpose()
-    }
-
-    async fn rate(&self, base: &str, quote: &str, on: NaiveDate) -> Result<Option<Rate>, Status> {
-        let found = self
-            .0
-            .rate_at(tonic::Request::new(RateAtRequest {
-                base: base.to_owned(),
-                quote: quote.to_owned(),
-                on: on.to_string(),
-            }))
-            .await?
-            .into_inner();
-        found.rate.map(ledger::rate).transpose()
-    }
-
-    async fn post(&self, request: PostEntryRequest) -> Result<Posted, Status> {
-        let posted = self.0.post_entry(tonic::Request::new(request)).await?.into_inner();
-        Ok(Posted {
-            entry_id: ledger::id(&posted.entry_id)?,
-            created: posted.created,
-        })
-    }
-}
-
 /// A ledger nobody can reach.
 #[derive(Clone)]
 struct Down;
@@ -155,7 +93,7 @@ impl People for Person {
 struct Setup {
     ledger: PgPool,
     imports: PgPool,
-    books: Local,
+    books: Local<grpc::Service>,
     owner: Uuid,
     wallet: Uuid,
     groceries: Uuid,

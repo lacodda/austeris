@@ -214,7 +214,12 @@ async fn serve_all(config: &Config) -> Result<()> {
         tracing::info!(module = service.as_str(), "switched off; not started");
     }
     let pool_of = |wanted: Service| pools.iter().find(|(service, _)| *service == wanted).map(|(_, pool)| pool.clone());
-    let (Some(identity), Some(ledger), Some(market)) = (pool_of(Service::Identity), pool_of(Service::Ledger), pool_of(Service::Market)) else {
+    let (Some(identity), Some(ledger), Some(market), Some(dashboard)) = (
+        pool_of(Service::Identity),
+        pool_of(Service::Ledger),
+        pool_of(Service::Market),
+        pool_of(Service::Dashboard),
+    ) else {
         anyhow::bail!("a routed service has no pool; Service::routed() and this function disagree");
     };
 
@@ -223,6 +228,8 @@ async fn serve_all(config: &Config) -> Result<()> {
             identity,
             ledger,
             market,
+            dashboard,
+            imports: pool_of(Service::Imports),
             portfolio: pool_of(Service::Portfolio),
         })
         .await?
