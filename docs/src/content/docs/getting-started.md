@@ -22,7 +22,7 @@ generated on the spot, so there is no default password to forget to change.
 Pin a version there too once you are past a first look:
 
 ```ini
-AUSTERIS_VERSION=0.19.0
+AUSTERIS_VERSION=0.20.0
 ```
 
 Two containers start: PostgreSQL, and austeris running every service in one

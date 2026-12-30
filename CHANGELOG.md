@@ -2,6 +2,35 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.20.0] - 2026-12-30
+
+### Bug Fixes
+- Run the dashboard in a container per service
+- Keep the amounts on a phone's screen
+- Keep the first copy once there are books to copy
+- Count what is new without a plural to get wrong
+
+### Build
+- Speak TLS through aws-lc-rs alone
+- Take the rest of the latest
+- Take the components of dowel-ui 1.5
+- Take the docs site's newest packages
+
+### CI
+- Install the image the way the guide says, in both shapes
+
+### Documentation
+- Say that the books are copied and looked over
+
+### Features
+- Say that a line recorded a draft, and where to sort it
+- Copy the whole installation into one file and put it back
+- Look an installation over, and report it without whose it is
+- Leave no screen of the demo household empty
+
+### Testing
+- Hold the site to its address and the guide to this version
+
 ## [0.19.0] - 2026-12-07
 
 ### Bug Fixes
