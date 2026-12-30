@@ -1116,6 +1116,14 @@ Recorded -45000 PYG on 2026-09-17 @Casa-Rica #holiday-2027 (held) - lunch
   new tag #holiday-2027
 ```
 
+A line that names no category is recorded as a [draft](#drafts) and says so:
+
+```console
+$ austeris add 45000 from cash
+Recorded -45000 PYG on 2026-09-17
+  a draft: the line does not say what the money was for. Sort it in the web interface, under Entries - Unsorted
+```
+
 A shell reads `#` as the start of a comment, and PowerShell reads a leading `@`
 as its own: quote a line that has either.
 

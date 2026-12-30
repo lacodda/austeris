@@ -175,6 +175,9 @@ pub async fn add(args: &AddArgs) -> Result<()> {
 
     let recorded: Recorded = response.json().await.context("reading the entry back")?;
     println!("{}", describe(&recorded.entry));
+    if recorded.entry.is_unsorted() {
+        println!("  {UNSORTED}");
+    }
     if let Some(conversion) = &recorded.conversion {
         println!("  {}", describe_conversion(conversion));
     }
@@ -188,6 +191,10 @@ pub async fn add(args: &AddArgs) -> Result<()> {
     }
     Ok(())
 }
+
+/// What is said about a draft: a line that named no category is recorded all
+/// the same, and only the web interface can say later what it was for.
+const UNSORTED: &str = "a draft: the line does not say what the money was for. Sort it in the web interface, under Entries - Unsorted";
 
 /// Lists the payments still held, oldest first, with the ids `clear` takes.
 ///
@@ -487,6 +494,13 @@ struct Entry {
     lines: Vec<Line>,
 }
 
+impl Entry {
+    /// A draft: money recorded before it was said what it was for.
+    fn is_unsorted(&self) -> bool {
+        self.lines.iter().any(|line| line.side == "unsorted")
+    }
+}
+
 #[derive(Debug, serde::Deserialize)]
 struct Named {
     name: String,
@@ -494,6 +508,8 @@ struct Named {
 
 #[derive(Debug, serde::Deserialize)]
 struct Line {
+    #[serde(default)]
+    side: String,
     account_id: Option<String>,
     amount: String,
     currency: String,
@@ -679,10 +695,28 @@ mod tests {
 
     fn paid(amount: &str) -> Line {
         Line {
+            side: "account".to_owned(),
             account_id: Some("a".to_owned()),
             amount: amount.to_owned(),
             currency: "PYG".to_owned(),
         }
+    }
+
+    /// The other side of a payment, as the ledger attributes it.
+    fn on(side: &str, amount: &str) -> Line {
+        Line {
+            side: side.to_owned(),
+            account_id: None,
+            ..paid(amount)
+        }
+    }
+
+    #[test]
+    fn a_draft_is_told_from_an_entry_that_says_what_it_was_for() {
+        assert!(entry("", vec![paid("-55"), on("unsorted", "55")]).is_unsorted());
+        assert!(!entry("lunch", vec![paid("-55"), on("category", "55")]).is_unsorted());
+        // Money between two accounts has no category to be missing.
+        assert!(!entry("", vec![paid("-55"), paid("55")]).is_unsorted());
     }
 
     fn conversion(fee: Option<&str>, no_fee: Option<&str>, stale: bool) -> Conversion {
@@ -752,17 +786,7 @@ mod tests {
     fn what_is_printed_back_is_the_money_that_moved() {
         // The account's side, not the category's: its sign is what tells the
         // person the line was read the way they meant it.
-        let entry = entry(
-            "lunch",
-            vec![
-                paid("-45000.000000000000000000"),
-                Line {
-                    account_id: None,
-                    amount: "45000.000000000000000000".to_owned(),
-                    currency: "PYG".to_owned(),
-                },
-            ],
-        );
+        let entry = entry("lunch", vec![paid("-45000.000000000000000000"), on("category", "45000.000000000000000000")]);
         assert_eq!(describe(&entry), "Recorded -45000 PYG on 2026-09-17 - lunch");
     }
 
