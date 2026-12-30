@@ -113,6 +113,9 @@ services:
     environment:
       AUSTERIS_BIND: 0.0.0.0:8080
       RUST_LOG: ${RUST_LOG:-austeris=info,tower_http=info,warn}
+      # Which modules there are to forward to and to show in the menu.
+      AUSTERIS_IMPORTS: ${AUSTERIS_IMPORTS:-on}
+      AUSTERIS_PORTFOLIO: ${AUSTERIS_PORTFOLIO:-on}
     ports:
       # The only published port: everything else talks over this network.
       - "${AUSTERIS_PORT:-8084}:8080"
@@ -126,6 +129,8 @@ services:
       imports:
         condition: service_healthy
       portfolio:
+        condition: service_healthy
+      dashboard:
         condition: service_healthy
 
   identity:
@@ -152,9 +157,9 @@ services:
       <<: *environment
       AUSTERIS_CMC_API_KEY: ${AUSTERIS_CMC_API_KEY:-}
 
-  # To run without it, remove this service and the gateway's wait for it, and
-  # give the gateway AUSTERIS_IMPORTS=off: a switched-off module refuses to
-  # start rather than run half-there.
+  # To run without it, set AUSTERIS_IMPORTS=off in .env and remove this service
+  # and the gateway's wait for it: a switched-off module refuses to start
+  # rather than run half-there.
   imports:
     <<: *austeris
     profiles: [split]
@@ -166,12 +171,22 @@ services:
     group_add:
       - "${AUSTERIS_INBOX_GID:-1000}"
 
-  # The same for the portfolio: AUSTERIS_PORTFOLIO=off for the gateway, and
-  # this service and the gateway's wait for it removed.
+  # The same for the portfolio: AUSTERIS_PORTFOLIO=off in .env, and this service
+  # and the gateway's wait for it removed.
   portfolio:
     <<: *austeris
     profiles: [split]
     command: ["serve", "portfolio"]
+    environment:
+      <<: [*environment, *portfolio]
+
+  # What the first screen reads: everything a person has, in one currency. It
+  # asks the ledger and the portfolio, and is told when there is no portfolio
+  # to ask.
+  dashboard:
+    <<: *austeris
+    profiles: [split]
+    command: ["serve", "dashboard"]
     environment:
       <<: [*environment, *portfolio]
 

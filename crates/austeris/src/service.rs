@@ -315,6 +315,49 @@ mod tests {
         assert_eq!(Service::Gateway.prefix(), "");
     }
 
+    /// The lines of one service in a compose file, under its two-space heading.
+    fn compose_service<'a>(compose: &'a str, name: &str) -> Vec<&'a str> {
+        compose
+            .lines()
+            .skip_while(|line| *line != format!("  {name}:"))
+            .skip(1)
+            .take_while(|line| line.is_empty() || line.starts_with("    ") || line.trim_start().starts_with('#'))
+            .collect()
+    }
+
+    #[test]
+    fn a_container_per_service_means_every_service() {
+        // The dashboard was routed for three releases before the split shape
+        // had a container for it: the gateway forwarded the first screen to a
+        // name nothing answered on, and nothing but starting that shape could
+        // say so.
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docker-compose.install.yml");
+        let compose = std::fs::read_to_string(path).expect("reading the install compose file");
+        let gateway = compose_service(&compose, "gateway").join("\n");
+        assert!(!gateway.is_empty(), "the split shape has no gateway; the search is looking in the wrong place");
+
+        for &service in Service::ALL {
+            let block = compose_service(&compose, service.as_str()).join("\n");
+            assert!(
+                block.contains(&format!("command: [\"serve\", \"{service}\"]")),
+                "docker-compose.install.yml runs no container for {service}, and the split shape needs one"
+            );
+            assert!(block.contains("profiles: [split]"), "{service} has a container outside the split shape");
+            if Service::routed().contains(&service) {
+                assert!(
+                    gateway.contains(&format!("      {service}:\n        condition: service_healthy")),
+                    "the split gateway does not wait for {service}"
+                );
+            }
+            if let Some(switch) = service.switch() {
+                assert!(
+                    gateway.contains(&format!("{switch}:")),
+                    "the split gateway is not told whether {service} is switched off"
+                );
+            }
+        }
+    }
+
     #[test]
     fn every_routed_service_has_an_address_in_either_shape() {
         let from_env = Peers::from_env();
