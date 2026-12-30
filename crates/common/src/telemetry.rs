@@ -11,5 +11,8 @@ pub fn init() {
 
     // A second call would panic on a global subscriber that is already set —
     // and tests, which each want logs, are several calls in one process.
-    let _ = tracing_subscriber::fmt().with_env_filter(filter).try_init();
+    // On stderr: stdout is for what a command was asked for - an OpenAPI
+    // document, a copy of the books - and a log line in the middle of either
+    // breaks it.
+    let _ = tracing_subscriber::fmt().with_env_filter(filter).with_writer(std::io::stderr).try_init();
 }

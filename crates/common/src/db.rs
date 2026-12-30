@@ -6,9 +6,9 @@
 //! which is JDBC syntax — PostgreSQL ignores it, and every service was in fact
 //! writing to `public`.
 
-use anyhow::{Context, Result};
-use sqlx::PgPool;
+use anyhow::{Context, Result, bail};
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
+use sqlx::{Connection, PgConnection, PgPool};
 
 use crate::config::Config;
 
@@ -33,12 +33,7 @@ pub const APPLICATION_NAME: &str = "austeris";
 pub async fn connect(config: &Config, schema: &str) -> Result<PgPool> {
     debug_assert!(is_bare_identifier(schema), "schema names are compile-time constants, not user input");
 
-    let options: PgConnectOptions = config
-        .database_url()?
-        .parse::<PgConnectOptions>()
-        .with_context(|| "AUSTERIS_DATABASE_URL is not a valid PostgreSQL connection string")?
-        .options([("search_path", schema)])
-        .application_name(APPLICATION_NAME);
+    let options = options(config)?.options([("search_path", schema)]).application_name(APPLICATION_NAME);
 
     let pool = PgPoolOptions::new()
         .max_connections(config.max_connections)
@@ -57,6 +52,34 @@ pub async fn connect(config: &Config, schema: &str) -> Result<PgPool> {
         .with_context(|| format!("creating schema `{schema}`"))?;
 
     Ok(pool)
+}
+
+/// Opens one connection that belongs to no service and names every table by its
+/// schema: for what looks at an installation as a whole - a copy of it, and
+/// putting one back.
+///
+/// A service never uses this: it owns one schema and asks its peers about the
+/// rest (ADR 0001). `name` is what the database lists the connection as, apart
+/// from [`APPLICATION_NAME`], which is a service at work.
+///
+/// # Errors
+///
+/// Returns an error when the URL does not parse or the database is
+/// unreachable.
+pub async fn connection(config: &Config, name: &str) -> Result<PgConnection> {
+    let options = options(config)?.application_name(name);
+    match tokio::time::timeout(config.acquire_timeout, PgConnection::connect_with(&options)).await {
+        Ok(connected) => connected.context("connecting to the database"),
+        Err(_) => bail!("the database did not answer in {} seconds", config.acquire_timeout.as_secs()),
+    }
+}
+
+/// Where the database is, as the environment says it.
+fn options(config: &Config) -> Result<PgConnectOptions> {
+    config
+        .database_url()?
+        .parse()
+        .context("AUSTERIS_DATABASE_URL is not a valid PostgreSQL connection string")
 }
 
 /// Whether a name is safe to interpolate into DDL.

@@ -62,7 +62,7 @@ serde = { version = "1.0.229", features = ["derive"] }
 # serde_json parses every JSON number into an f64 first, and 61234.567890123456
 # arrives as 61234.56789012346 - before `Decimal` is ever involved. Verified by
 # removing it: two tests in market go red (ADR 0004).
-serde_json = { version = "1.0.157", features = ["arbitrary_precision"] }
+serde_json = { version = "1.0.157", features = ["arbitrary_precision", "raw_value"] }
 prost = "0.14.6"
 # Money and quantities are decimal, never binary floating point (ADR 0004):
 # a column of floats does not add up, and a ledger that drifts is not a ledger.

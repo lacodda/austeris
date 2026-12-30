@@ -1,12 +1,14 @@
 ---
 title: Operating a stand
-description: Moving an installation to a new version, and keeping copies of its books.
+description: Moving an installation on another machine to a new version, from your own.
 ---
 
-An installation on another machine - a Raspberry Pi at home, say - is run from
-your own over `ssh`. Three scripts in `tools/stand/` do the three things that
-must not be done from memory. They need `ssh` access to the machine and the
-directory its compose file lives in:
+austeris keeps copies of its books by itself, and puts one back with one
+command: [Copies and restoring](/austeris/reference/backup/) is the page about
+that. This one is about running an installation on another machine - a Raspberry
+Pi at home, say - from your own over `ssh`. Three scripts in `tools/stand/` do
+the three things that must not be done from memory. They need `ssh` access to
+the machine and the directory its compose file lives in:
 
 ```ini
 # .env beside the repository - read by these scripts, never by austeris
@@ -37,11 +39,13 @@ backup: checked austeris-2026-09-23.dump: whole, 9 tables
 backup: kept ./backups/austeris-2026-09-23.dump (84 kB)
 ```
 
-The dumps `update.sh` takes stay on the stand, which covers a bad migration and
-nothing else. Both carry everything: the files kept with entries, their
-history and the trash live in the database with the entries themselves. This one is carried here and read back by `pg_restore` before it
-is kept; the newest fourteen are kept (`AUSTERIS_BACKUP_KEEP`,
-`AUSTERIS_BACKUP_TO`).
+A `pg_dump` of the whole database, beside the copies austeris keeps: made by
+another program, it is worth having for exactly that reason. The dumps
+`update.sh` takes stay on the stand, which covers a bad migration and nothing
+else. Both carry everything: the files kept with entries, their history and the
+trash live in the database with the entries themselves. This one is carried
+here and read back by `pg_restore` before it is kept; the newest fourteen are
+kept (`AUSTERIS_BACKUP_KEEP`, `AUSTERIS_BACKUP_TO`).
 
 ## Putting the books back
 

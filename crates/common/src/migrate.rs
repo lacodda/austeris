@@ -79,6 +79,20 @@ pub async fn run(pool: &PgPool, migrator: &Migrator) -> Result<()> {
     Ok(())
 }
 
+/// Applies migrations up to `target` and none after it: the schema as it was
+/// at that version, for a copy taken then to be put back into.
+///
+/// # Errors
+///
+/// Returns an error when a migration fails, as [`run`] does.
+pub async fn run_to(pool: &PgPool, migrator: &Migrator, target: i64) -> Result<()> {
+    let mut connection = pool.acquire().await.context("acquiring a connection to migrate")?;
+    let applied = migrator.run_to(target, &mut *connection).await;
+    let_go_after(connection, &applied).await;
+    applied.with_context(|| format!("applying migrations up to {target}"))?;
+    Ok(())
+}
+
 /// Hands a connection a migration ran on back - or closes it when the run
 /// failed.
 ///

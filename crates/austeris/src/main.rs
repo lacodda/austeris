@@ -6,6 +6,7 @@
 //! they share is a build, an image and a version.
 
 mod add;
+mod backup;
 mod demo;
 mod gateway;
 mod import;
@@ -53,6 +54,12 @@ enum Command {
     Demo,
     /// Applies pending migrations, or rolls a schema back.
     Migrate(migrate::Args),
+    /// Copies the whole installation into one file: `austeris backup`. It is
+    /// read back before it is called a copy.
+    Backup(backup::BackupArgs),
+    /// Puts a copy back: `austeris restore austeris-2026-12-30.jsonl.gz`. Into
+    /// an empty database, unless told to replace what is there.
+    Restore(backup::RestoreArgs),
     /// Records an entry from one typed line: `austeris add 45000 food lunch`.
     Add(add::AddArgs),
     /// Records money changed between two accounts in different currencies:
@@ -94,6 +101,8 @@ async fn main() -> Result<()> {
         Command::Serve { service } => serve(service).await,
         Command::Demo => demo::run().await,
         Command::Migrate(args) => migrate::run(&args).await,
+        Command::Backup(args) => backup::backup(&args).await,
+        Command::Restore(args) => backup::restore(&args).await,
         Command::Add(args) => add::add(&args).await,
         Command::Exchange(args) => add::exchange(&args).await,
         Command::Pending => add::pending().await,
@@ -184,6 +193,11 @@ async fn serve_one(config: &Config, service: Service) -> Result<()> {
 /// exactly as it reaches containers over the compose network: one way of
 /// talking, whichever shape the installation has (ADR 0008).
 async fn serve_all(config: &Config) -> Result<()> {
+    let keeping = backup::Keeping::from_env()?;
+    if let Some(keeping) = &keeping {
+        keeping.before_upgrade(config).await?;
+    }
+
     // Every schema first, and only then any listener: a gateway that answers
     // before its services have migrated would forward to half an installation.
     let mut pools = Vec::new();
@@ -239,6 +253,13 @@ async fn serve_all(config: &Config) -> Result<()> {
             _ => start(service, pool, TcpIncoming::from(grpc), &peers, &mut tasks)?,
         };
         tasks.spawn(http(rest, app));
+    }
+
+    // Not one of the tasks that stop the process: a copy that cannot be taken
+    // is said in the log and by `austeris doctor`, and the books stay open.
+    if let Some(keeping) = keeping {
+        tracing::info!(folder = %keeping.dir().display(), "keeping a copy of the books every day");
+        tokio::spawn(backup::every_day(config.clone(), keeping));
     }
 
     let listener = TcpListener::bind(&config.bind)

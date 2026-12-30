@@ -56,9 +56,11 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 # An unprivileged user: no service needs anything root grants. The folder
-# receipts are dropped in is theirs to move files out of.
+# receipts are dropped in is theirs to move files out of, and the one copies of
+# the books are kept in is theirs alone - a volume mounted there takes its
+# owner and its mode from it.
 RUN useradd --system --create-home --uid 10001 austeris \
-    && mkdir /inbox && chown austeris /inbox
+    && mkdir /inbox /backups && chown austeris /inbox /backups && chmod 700 /backups
 USER austeris
 
 COPY --from=build /src/target/release/austeris /usr/local/bin/austeris

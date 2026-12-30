@@ -23,6 +23,7 @@ mod sorting;
 mod templates;
 mod totals;
 mod trash;
+mod whole;
 
 pub use attachments::*;
 pub use details::*;
@@ -32,6 +33,7 @@ pub use sorting::*;
 pub use templates::*;
 pub use totals::*;
 pub use trash::*;
+pub use whole::*;
 
 /// What an entry's header is read with: its own columns, who and where it was,
 /// its tags and what is attached to it - everything but the lines, which come

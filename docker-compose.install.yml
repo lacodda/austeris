@@ -30,6 +30,16 @@
 # you make in it are its to move files out of:
 #
 #   mkdir -p inbox/you@example.com && chmod -R g+w inbox
+#
+# A copy of the books is kept every day, and before every upgrade, in a volume
+# of its own. To have them in a folder beside this file instead, set
+# AUSTERIS_BACKUPS=./backups in .env and make it - with the `s`, the copies
+# belong to your group, and you can read them:
+#
+#   mkdir backups && chmod g+ws backups
+#
+# Putting one back:
+# https://lacodda.github.io/austeris/reference/backup/
 x-austeris: &austeris
   # Pin a version in production. `latest` is convenient for a first look and a
   # poor thing to have an unattended `docker compose pull` follow.
@@ -49,6 +59,12 @@ x-environment: &environment
 x-imports: &imports
   AUSTERIS_IMPORTS: ${AUSTERIS_IMPORTS:-on}
   AUSTERIS_INBOX: /inbox
+
+# A copy of the books a day, and one before an upgrade changes them, in the
+# volume below - or in a folder of yours, with AUSTERIS_BACKUPS in .env.
+x-backups: &backups
+  AUSTERIS_BACKUP_DIR: /backups
+  AUSTERIS_BACKUP_KEEP: ${AUSTERIS_BACKUP_KEEP:-14}
 
 # The portfolio module - trades, positions and snapshots - on unless switched
 # off.
@@ -80,7 +96,7 @@ services:
     profiles: [single]
     command: ["serve"]
     environment:
-      <<: [*environment, *imports, *portfolio]
+      <<: [*environment, *imports, *portfolio, *backups]
       # The address the first account is created under on an empty
       # installation; its password is printed once, into this container's log.
       AUSTERIS_FIRST_USER: ${AUSTERIS_FIRST_USER:-owner@austeris.local}
@@ -97,6 +113,7 @@ services:
       AUSTERIS_DEMO: ${AUSTERIS_DEMO:-false}
     volumes:
       - ${AUSTERIS_INBOX_DIR:-./inbox}:/inbox
+      - ${AUSTERIS_BACKUPS:-backups}:/backups
     group_add:
       - "${AUSTERIS_INBOX_GID:-1000}"
     ports:
@@ -190,5 +207,27 @@ services:
     environment:
       <<: [*environment, *portfolio]
 
+  # What `austeris serve` does by itself when it runs every service: a copy of
+  # the books a day. The copy before an upgrade is yours to take here - each
+  # service brings its own schema up as it starts:
+  #
+  #   docker compose --profile split run --rm backup backup
+  backup:
+    <<: *austeris
+    profiles: [split]
+    command: ["backup", "--daily"]
+    environment:
+      <<: [*environment, *portfolio, *backups]
+      # For `austeris doctor`, which is asked here: which modules there are.
+      AUSTERIS_IMPORTS: ${AUSTERIS_IMPORTS:-on}
+    volumes:
+      - ${AUSTERIS_BACKUPS:-backups}:/backups
+    group_add:
+      - "${AUSTERIS_INBOX_GID:-1000}"
+    # It serves nothing, so there is nothing to ask whether it is ready.
+    healthcheck:
+      disable: true
+
 volumes:
   db-data:
+  backups:

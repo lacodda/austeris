@@ -23,6 +23,8 @@ directory must not change how a deployment behaves.
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `AUSTERIS_DEMO` | `false` | `true` fills an empty installation with a made-up household before starting. Refused when any real person has an account, and refused by a service run on its own - see [Demo](/austeris/reference/demo/). |
+| `AUSTERIS_BACKUP_DIR` | unset | The folder a copy of the books is kept in every day, and before an upgrade changes them - see [Copies and restoring](/austeris/reference/backup/). Unset, none are kept. The install file sets it to `/backups`. Read by `austeris backup` too, as where to put a copy when it is not told. |
+| `AUSTERIS_BACKUP_KEEP` | `14` | How many daily copies stay. The first of each of the last twelve months stays beyond them. |
 
 ## The gateway, run on its own
 
@@ -96,4 +98,5 @@ Read by compose from `.env`, not by any binary:
 | `AUSTERIS_PORT` | `8084` | The published port - the only one. |
 | `AUSTERIS_INBOX_DIR` | `./inbox` | The folder on the host that is the container's `/inbox`. |
 | `AUSTERIS_INBOX_GID` | `1000` | The group that owns that folder, which the container joins so it can move each file it has read: 1000 is the first user of a Raspberry Pi or a Linux desktop. `stat -c %g inbox` says which it is. |
+| `AUSTERIS_BACKUPS` | `backups` | Where the container's `/backups` is: a volume of that name, or a folder on the host - `./backups` - writable by the group above. |
 | `AUSTERIS_DB_PORT` | `5434` | Development file only: where PostgreSQL is published for a developer's own tools. |
