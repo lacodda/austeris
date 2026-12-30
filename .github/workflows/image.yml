@@ -93,6 +93,18 @@ jobs:
             'http://127.0.0.1:8080/api/v1/imports/documents?name=factura.xml' | grep -Eq '"state":"(booked|waiting)"'
           docker logs austeris
 
+      # And it installs: the guide followed literally in an empty folder, with
+      # this image in place of the published one - one container and a container
+      # per service, a copy taken and put back, the doctor asked.
+      - name: Install it as the guide says
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          docker rm -f austeris db
+          docker network rm smoke
+          docker pull -q "$IMAGE@$DIGEST"
+          ./tools/install/check.sh "$IMAGE@$DIGEST"
+
       # The file's name is the digest without its `sha256:` prefix, which is
       # what `imagetools create` wants back when it assembles the manifest.
       - name: Export the digest
