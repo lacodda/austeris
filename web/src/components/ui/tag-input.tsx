@@ -101,7 +101,8 @@ export interface TagInputProps extends VariantProps<typeof tagInputVariants> {
   removeLabel: (tag: string) => string
   /** Cap on how many tags may be added. */
   max?: number
-  /** Dims the field and stops it taking input or removing tags. */
+  /** Dims the field and stops it taking input or removing tags: the tags are
+   * drawn without their crosses. */
   disabled?: boolean
   /** Drawn after the input, inside the box - a counter, a hint. */
   children?: ReactNode
@@ -115,8 +116,8 @@ export function TagInput({
   onValueChange,
   placeholder,
   removeLabel,
-  max,
-  disabled,
+  max = Infinity,
+  disabled = false,
   size,
   children,
   className,
@@ -125,7 +126,7 @@ export function TagInput({
 }: TagInputProps) {
   const [draft, setDraft] = useState('')
 
-  const full = max !== undefined && value.length >= max
+  const full = value.length >= max
 
   const commit = useCallback(
     (raw: string) => {
@@ -156,17 +157,29 @@ export function TagInput({
 
   return (
     <div
-      className={cn(tagInputVariants({ size }), disabled && 'pointer-events-none opacity-50', className)}
+      data-disabled={disabled ? '' : undefined}
+      className={cn(
+        tagInputVariants({ size }),
+        'data-disabled:pointer-events-none data-disabled:opacity-50',
+        className,
+      )}
     >
-      {value.map((tag) => (
-        <Chip
-          key={tag}
-          removeLabel={removeLabel(tag)}
-          onRemove={() => onValueChange(value.filter((entry) => entry !== tag))}
-        >
-          {tag}
-        </Chip>
-      ))}
+      {value.map((tag) =>
+        // No cross while disabled. It used to be drawn and kept from the
+        // pointer alone, so Tab still reached it and Enter took the tag away
+        // from a field that said it could not be changed.
+        disabled ? (
+          <Chip key={tag}>{tag}</Chip>
+        ) : (
+          <Chip
+            key={tag}
+            removeLabel={removeLabel(tag)}
+            onRemove={() => onValueChange(value.filter((entry) => entry !== tag))}
+          >
+            {tag}
+          </Chip>
+        ),
+      )}
       <input
         id={id}
         value={draft}

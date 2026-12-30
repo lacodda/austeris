@@ -1,9 +1,6 @@
-import { useId, useMemo, useState } from 'react'
-import { cn, useLocale } from 'dowel-ui'
-import { Button } from './button'
-import { fieldClasses } from './input'
-import { Popover, PopoverPopup, PopoverTrigger } from './popover'
-import { Calendar } from './calendar'
+import { useMemo, useState } from 'react'
+import { useLocale } from 'dowel-ui'
+import { CalendarPopover } from './calendar-popover'
 import { isIsoDate, type IsoDate } from './calendar-math'
 
 /*
@@ -92,17 +89,6 @@ export function DateRangePicker({
 }: DateRangePickerProps) {
   const [open, setOpen] = useState(false)
   const language = useLocale(locale)
-  // Named by its label and then by the date it shows. A label alone would be
-  // announced without the value on the button, and a name that does not hold
-  // the words on the button fails WCAG 2.5.3: someone saying what they see to
-  // voice control says words the name does not have. With an `aria-label` the
-  // trigger names itself - an element listed in its own `aria-labelledby` is
-  // read by its `aria-label`.
-  const ownId = useId()
-  const triggerId = id ?? ownId
-  const shownId = useId()
-  const naming = labelledBy ?? (ariaLabel === undefined ? undefined : triggerId)
-
   const range = value ?? {}
   const waitingForEnd = range.start !== undefined && range.end === undefined
 
@@ -137,68 +123,39 @@ export function DateRangePicker({
   }
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger
-        disabled={disabled}
-        aria-label={ariaLabel}
-        id={triggerId}
-        aria-labelledby={naming === undefined ? undefined : `${naming} ${shownId}`}
-        aria-describedby={describedBy}
-        aria-invalid={invalid}
-        className={cn(
-          fieldClasses,
-          'flex h-control cursor-pointer items-center gap-2 text-left',
-          'disabled:cursor-not-allowed',
-          className,
-        )}
-      >
-        <svg viewBox="0 0 16 16" className="size-4 shrink-0 text-faint" fill="none" aria-hidden>
-          <rect x="2" y="3" width="12" height="11" rx="2" stroke="currentColor" strokeWidth="1.3" />
-          <path d="M2 6.5h12M5.5 2v2M10.5 2v2" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
-        </svg>
-        {/* The empty face in `dim`: `faint` at this size measured 3.2:1. */}
-        <span id={shownId} data-placeholder={shown === undefined ? '' : undefined} className="truncate data-[placeholder]:text-dim">
-          {shown ?? placeholder}
-        </span>
-      </PopoverTrigger>
-
-      {/* The calendar takes the focus to the day under the cursor itself, so
-        * the popup moves it nowhere first. And the popup is a dialog, so it is
-        * named - for the field. */}
-      <PopoverPopup
-        arrow={false}
-        className="w-auto p-3"
-        initialFocus={false}
-        aria-label={labelledBy === undefined ? (ariaLabel ?? placeholder) : undefined}
-        aria-labelledby={labelledBy}
-      >
-        <Calendar
-          autoFocus
-          value={range.start}
-          rangeEnd={range.end}
-          min={min}
-          max={max}
-          locale={language}
-          aria-label={ariaLabel ?? placeholder}
-          previousMonthLabel={previousMonthLabel}
-          nextMonthLabel={nextMonthLabel}
-          onValueChange={choose}
-        />
-        {clearLabel !== undefined && range.start !== undefined && (
-          <div className="mt-2 flex justify-end border-t border-line pt-2">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
+    <CalendarPopover
+      open={open}
+      onOpenChange={setOpen}
+      shown={shown}
+      placeholder={placeholder}
+      disabled={disabled}
+      id={id}
+      className={className}
+      aria-label={ariaLabel}
+      aria-labelledby={labelledBy}
+      aria-describedby={describedBy}
+      aria-invalid={invalid}
+      calendar={{
+        value: range.start,
+        rangeEnd: range.end,
+        min,
+        max,
+        locale: language,
+        previousMonthLabel,
+        nextMonthLabel,
+        onValueChange: choose,
+      }}
+      clear={
+        clearLabel === undefined || range.start === undefined
+          ? undefined
+          : {
+              label: clearLabel,
+              onClear: () => {
                 onValueChange?.({})
                 setOpen(false)
-              }}
-            >
-              {clearLabel}
-            </Button>
-          </div>
-        )}
-      </PopoverPopup>
-    </Popover>
+              },
+            }
+      }
+    />
   )
 }

@@ -1,6 +1,7 @@
 import type { CSSProperties, HTMLAttributes, ReactNode } from 'react'
 import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from 'dowel-ui'
+import { ScrollArea } from './scroll-area'
 
 /*
  * AppShell.
@@ -120,7 +121,13 @@ export const screenVariants = cva('min-h-0 flex-1 print:overflow-visible', {
      * Where the scrolling happens.
      *
      * `flow` is the common case and the safe one: the screen is as long as
-     * its content and scrolls within the height it was handed.
+     * its content and scrolls within the height it was handed. It scrolls
+     * through a ScrollArea drawn as the `<main>`, so its bar is laid over the
+     * content and takes no width. It used to be the browser's bar with
+     * `scrollbar-gutter: stable` keeping its strip reserved - no sideways jump
+     * when a short skeleton gave way to a long screen, but a strip down the
+     * edge of every screen whether anything scrolled or not, which is the
+     * gutter the line's rule forbids.
      *
      * `held` is for a screen that lays its own boxes out against that height
      * - a table with a sticky header, two columns that each scroll - and so
@@ -129,28 +136,33 @@ export const screenVariants = cva('min-h-0 flex-1 print:overflow-visible', {
      * the default.
      */
     scroll: {
-      /* `scrollbar-gutter: stable` keeps the bar's width reserved whether or
-       * not this screen needs one. Without it every navigation was a small
-       * sideways jump, because a skeleton is short and what replaces it is
-       * not. */
-      flow: 'overflow-y-auto overflow-x-hidden [scrollbar-gutter:stable]',
+      flow: '',
       held: 'flex flex-col overflow-hidden',
     },
-    /* The page's own margins. `none` is for a screen that draws edge to edge
-     * - a map, a canvas, an image - where padding would show the page
-     * underneath along every side. */
+  },
+  defaultVariants: { scroll: 'flow' },
+})
+
+/* The page's own margins. `none` is for a screen that draws edge to edge - a
+ * map, a canvas, an image - where padding would show the page underneath
+ * along every side. On the box the content is laid out in, so in `flow` they
+ * scroll with it: a margin that stood still would cut the content off short
+ * of the edge. */
+export const screenPadVariants = cva('', {
+  variants: {
     pad: {
       default: 'px-6 pt-3 pb-6',
       tight: 'px-4 pt-2 pb-4',
       none: '',
     },
   },
-  defaultVariants: { scroll: 'flow', pad: 'default' },
+  defaultVariants: { pad: 'default' },
 })
 
 export interface ScreenProps
   extends HTMLAttributes<HTMLElement>,
-    VariantProps<typeof screenVariants> {}
+    VariantProps<typeof screenVariants>,
+    VariantProps<typeof screenPadVariants> {}
 
 /**
  * One screen inside the frame, handed the height the window has left.
@@ -158,7 +170,28 @@ export interface ScreenProps
  * A `<main>`, so a reader can jump to the content past the bar and the rail.
  * There is one per shell: it is what the router renders into, not what each
  * route wraps itself in.
+ *
+ * `className` goes where the margins are - the box the content is laid out
+ * in - so a product's own padding replaces the default rather than adding to
+ * it. The rest of the props are the `<main>`'s, which in `flow` is the element
+ * that scrolls.
  */
-export function Screen({ scroll, pad, className, ...props }: ScreenProps) {
-  return <main className={cn(screenVariants({ scroll, pad }), className)} {...props} />
+export function Screen({ scroll, pad, className, children, ...props }: ScreenProps) {
+  if (scroll === 'held') {
+    return (
+      <main className={cn(screenVariants({ scroll }), screenPadVariants({ pad }), className)} {...props}>
+        {children}
+      </main>
+    )
+  }
+  return (
+    <ScrollArea
+      render={<main {...props} />}
+      orientation="vertical"
+      className={screenVariants()}
+      contentClassName={cn(screenPadVariants({ pad }), className)}
+    >
+      {children}
+    </ScrollArea>
+  )
 }

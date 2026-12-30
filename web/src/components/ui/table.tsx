@@ -1,6 +1,7 @@
-import type { ButtonHTMLAttributes, HTMLAttributes, TdHTMLAttributes, ThHTMLAttributes } from 'react'
+import type { ButtonHTMLAttributes, HTMLAttributes, Ref, TdHTMLAttributes, ThHTMLAttributes } from 'react'
 import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from 'dowel-ui'
+import { ScrollArea } from './scroll-area'
 import { ariaSort, type Sort } from './table-sort'
 
 /*
@@ -54,12 +55,35 @@ export function Table({ className, ...props }: TableProps) {
   return <table className={cn(tableVariants(), className)} {...props} />
 }
 
+export interface TableScrollProps extends HTMLAttributes<HTMLDivElement> {
+  /** Names the box, which becomes a tab stop when the table is wider or
+   * taller than it: "Works". Leave it out and the stop is the box alone, as a
+   * browser's own scroller is - a reader tabbing onto it then hears the
+   * table and nothing that says what it is. */
+  label?: string
+  /** The scrolling element, for a product that sets or reads its position. */
+  viewportRef?: Ref<HTMLDivElement>
+}
+
 /** The scroll container a table needs, and the one a sticky heading sticks in.
  *
- * The scrollbar is the theme's - an overlay that takes no room in the layout,
- * so a table that grows past the fold does not shift the column beside it. */
-export function TableScroll({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn('w-full overflow-x-auto', className)} {...props} />
+ * A ScrollArea, so the bar is laid over the table and takes no room: a table
+ * that grows past the fold does not shift the column beside it, and one wider
+ * than its box does not grow a strip under its last row. The browser's bar,
+ * however thin the theme draws it, takes that room wherever the platform
+ * draws one. `className` is the box's - its width, its height or its ceiling,
+ * which is what a sticky heading sticks inside; the rest of the props are the
+ * scrolling element's. */
+export function TableScroll({ label, viewportRef, className, children, ...props }: TableScrollProps) {
+  return (
+    <ScrollArea
+      render={<div {...(label === undefined ? {} : { role: 'group', 'aria-label': label })} {...props} />}
+      viewportRef={viewportRef}
+      className={cn('w-full', className)}
+    >
+      {children}
+    </ScrollArea>
+  )
 }
 
 export interface TableHeadProps extends HTMLAttributes<HTMLTableSectionElement> {

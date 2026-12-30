@@ -1,8 +1,9 @@
-import { Fragment, type HTMLAttributes, type ReactNode, type Ref } from 'react'
+import { createContext, Fragment, useContext, type HTMLAttributes, type ReactNode, type Ref } from 'react'
 import { mergeProps } from '@base-ui/react/merge-props'
 import { useRender } from '@base-ui/react/use-render'
 import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from 'dowel-ui'
+import { ScrollArea } from './scroll-area'
 import { Tooltip, TooltipPopup, TooltipTrigger } from './tooltip'
 
 /*
@@ -26,6 +27,16 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from './tooltip'
  * `NavSpacer` pushes what follows to the far end - the settings, the theme
  * switch, the profile, which every rail in the line keeps at its foot.
  *
+ * **`NavColumn` is the column they are assembled in.** A rail of one list is
+ * a NavRail on its own, and it draws its own column. A rail of several - runs
+ * under captions, a foot of settings - is one column around them all: the
+ * height, the edge, the margins and the scrolling are drawn once, by
+ * NavColumn, and each NavRail inside it is only its entries. Before it every
+ * product assembling a rail wrote that column itself, took the frame back off
+ * each run with a string of overrides, and scrolled it with the browser's bar
+ * - a strip down the edge of the rail, which the line's rule forbids. The
+ * column scrolls through a ScrollArea, whose bar takes no width.
+ *
  * **`collapsed` is the column with only its icons.** A work open on screen
  * wants the width, and the destinations are still needed - so the rail keeps
  * them as a column of icons at `--spacing-rail-compact`, and each one's name
@@ -45,10 +56,10 @@ export const navRailVariants = cva('flex', {
      * container narrowed would change shape in the middle of a drag.
      */
     layout: {
-      /* Down the left, the desktop shape. `h-full` so the rail runs the
-       * height of the window and its foot sits at the bottom because the nav
-       * reaches it, not because the content does. */
-      column: 'h-full flex-col gap-0.5 overflow-y-auto border-r border-line px-2.5 pt-2.5 pb-3',
+      /* Down the left, the desktop shape: a run of entries. The frame
+       * around it - height, edge, margins, scrolling - is the column's, and
+       * a NavRail outside a NavColumn draws one of its own. */
+      column: 'flex-col gap-0.5',
       /* A row of tabs, in a header beside the product's name. */
       row: 'flex-row items-center gap-1',
       /* Along the bottom, where a thumb already is. The safe-area inset is
@@ -94,6 +105,49 @@ export interface NavRailProps
   collapsed?: boolean
 }
 
+/* The frame of a column, drawn once for every run inside it. `h-full` so the
+ * rail runs the height of the window, and the content box at least as tall as
+ * the column, so a NavSpacer's foot sits at the bottom because the column
+ * reaches it, not because the entries do. */
+const columnFrame = 'h-full border-r border-line print:hidden'
+const columnContent = (collapsed: boolean) =>
+  cn('flex min-h-full flex-col gap-0.5 pt-2.5 pb-3', collapsed ? 'items-center px-2' : 'px-2.5')
+
+/** Whether a NavRail is a run inside a NavColumn, which draws its frame. */
+const InColumn = createContext(false)
+
+export interface NavColumnProps {
+  /** Names the column, which becomes a tab stop when its runs are taller than
+   * the window: "Navigation". Each run inside is named by its own `label`. */
+  label: string
+  /** The column with only its icons: narrower margins, and every entry,
+   * caption and foot centred on one line. Pass the same `collapsed` to the
+   * runs and captions inside. */
+  collapsed?: boolean
+  /** On the column itself: its width, its edge. */
+  className?: string
+  /** NavRails, NavGroups, a NavSpacer - the rail the product assembles. */
+  children: ReactNode
+}
+
+/** The column a rail of several runs is assembled in. It draws the frame
+ * once, scrolls with the line's overlay bar, and lets a NavSpacer reach the
+ * foot. */
+export function NavColumn({ label, collapsed = false, className, children }: NavColumnProps) {
+  return (
+    <InColumn.Provider value>
+      <ScrollArea
+        label={label}
+        orientation="vertical"
+        className={cn(columnFrame, className)}
+        contentClassName={columnContent(collapsed)}
+      >
+        {children}
+      </ScrollArea>
+    </InColumn.Provider>
+  )
+}
+
 export function NavRail({
   layout,
   label,
@@ -107,37 +161,55 @@ export function NavRail({
 }: NavRailProps) {
   const shape = layout ?? 'column'
   const narrow = collapsed && shape === 'column'
+  const inColumn = useContext(InColumn)
+
+  const entries = items.map((item) => {
+    const entry = (
+      <NavRailEntry
+        item={item}
+        layout={shape}
+        collapsed={narrow}
+        active={item.id === activeId}
+        render={item.soon === true ? undefined : render?.(item)}
+        onSelect={onSelect}
+      />
+    )
+    if (!narrow) return <Fragment key={item.id}>{entry}</Fragment>
+    // The name, beside the icon it no longer sits next to. The trigger is
+    // the entry itself, so the tooltip opens on hover and on keyboard
+    // focus alike - a name only the pointer can find is a name half the
+    // rail's readers never get.
+    return (
+      <Tooltip key={item.id}>
+        <TooltipTrigger render={entry} />
+        <TooltipPopup side="right">{item.label}</TooltipPopup>
+      </Tooltip>
+    )
+  })
+
+  // A column on its own is its own column: the nav is the box that scrolls,
+  // and the landmark is the tab stop when the entries overflow.
+  if (shape === 'column' && !inColumn) {
+    return (
+      <ScrollArea
+        render={<nav aria-label={label} {...props} />}
+        orientation="vertical"
+        className={cn(columnFrame, className)}
+        contentClassName={columnContent(narrow)}
+      >
+        {entries}
+      </ScrollArea>
+    )
+  }
 
   return (
     <nav
       aria-label={label}
       // Where to go next is no use on paper.
-      className={cn(navRailVariants({ layout }), narrow && 'items-center px-2', 'print:hidden', className)}
+      className={cn(navRailVariants({ layout }), narrow && 'items-center', 'print:hidden', className)}
       {...props}
     >
-      {items.map((item) => {
-        const entry = (
-          <NavRailEntry
-            item={item}
-            layout={shape}
-            collapsed={narrow}
-            active={item.id === activeId}
-            render={item.soon === true ? undefined : render?.(item)}
-            onSelect={onSelect}
-          />
-        )
-        if (!narrow) return <Fragment key={item.id}>{entry}</Fragment>
-        // The name, beside the icon it no longer sits next to. The trigger is
-        // the entry itself, so the tooltip opens on hover and on keyboard
-        // focus alike - a name only the pointer can find is a name half the
-        // rail's readers never get.
-        return (
-          <Tooltip key={item.id}>
-            <TooltipTrigger render={entry} />
-            <TooltipPopup side="right">{item.label}</TooltipPopup>
-          </Tooltip>
-        )
-      })}
+      {entries}
     </nav>
   )
 }
