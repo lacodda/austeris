@@ -70,6 +70,31 @@ function Books() {
       ),
     icon: screen.icon,
   }))
+  // Six names across a phone leave no room beside one of them: there the
+  // count sits on the corner of the icon, and is read out with the name.
+  const across: NavRailItem[] = shown.map((screen) => ({
+    id: screen.id,
+    label:
+      screen.id === 'entries' && drafts > 0 ? (
+        <>
+          {t('nav.entries')}
+          <span className="sr-only">, {t('entries.unsortedCount', { count: drafts })}</span>
+        </>
+      ) : (
+        t(`nav.${screen.id}`)
+      ),
+    icon:
+      screen.id === 'entries' && drafts > 0 ? (
+        <span className="relative">
+          {screen.icon}
+          <Badge variant="accent" className="absolute -top-2 left-2.5 px-1.5 py-0 text-2xs">
+            {drafts}
+          </Badge>
+        </span>
+      ) : (
+        screen.icon
+      ),
+  }))
   // The overview's path is every path's start, so it is lit only on its own.
   const active = shown.find((screen) => (screen.path === '/' ? pathname === '/' : pathname.startsWith(screen.path)))?.id
   const link = (item: NavRailItem) => <NavLink to={shown.find((screen) => screen.id === item.id)?.path ?? '/'} />
@@ -113,7 +138,7 @@ function Books() {
       <NavRail
         layout="bar"
         label={t('nav.label')}
-        items={items}
+        items={across}
         activeId={active}
         render={link}
         className="sm:hidden"

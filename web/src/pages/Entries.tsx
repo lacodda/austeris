@@ -279,11 +279,18 @@ function EntryTable({ rows, account, onOpen, chosen, onToggle, onToggleAll, curs
               </TableCell>
               <TableCell className="hidden whitespace-nowrap text-dim sm:table-cell">{day}</TableCell>
               <TableCell>
-                <div className="flex items-center gap-2">
+                {/* A name wraps, and its marks go under it, before the amount is
+                    pushed off a phone's screen: a bank's code is one long word. */}
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   {/* The entry opens from its name: a real button, reachable by
                       Tab and announced as one, rather than a clickable row. It
                       is also where the keyboard's cursor lands. */}
-                  <Button variant="link" data-row-control className="text-left font-medium text-text" onClick={() => onOpen(entry.id)}>
+                  <Button
+                    variant="link"
+                    data-row-control
+                    className="text-left font-medium wrap-anywhere whitespace-normal text-text"
+                    onClick={() => onOpen(entry.id)}
+                  >
                     {name}
                   </Button>
                   {entry.status === 'pending' ? <Badge variant="warn">{t('entry.heldBadge')}</Badge> : null}
