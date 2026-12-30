@@ -92,6 +92,9 @@ uuid = { version = "1.29.3", features = ["v4", "serde"] }
 # to inflate the PNGs inside `assets/icon.ico` and look at the actual pixels,
 # which is cheaper than taking on an image decoder for one sample.
 flate2 = "1.1.11"
+# How much room is left on a disk is a system call per platform, and unsafe
+# code is forbidden here; this is the small crate that makes it.
+fs4 = "1.1.1"
 http-body-util = "0.1.5"
 tower = { version = "0.5.3", features = ["util"] }
 

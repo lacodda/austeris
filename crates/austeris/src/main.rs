@@ -8,6 +8,7 @@
 mod add;
 mod backup;
 mod demo;
+mod doctor;
 mod gateway;
 mod import;
 mod legacy;
@@ -60,6 +61,10 @@ enum Command {
     /// Puts a copy back: `austeris restore austeris-2026-12-30.jsonl.gz`. Into
     /// an empty database, unless told to replace what is there.
     Restore(backup::RestoreArgs),
+    /// Looks the installation over: the services, the database, the prices,
+    /// the copies, the machine. `--report` writes it without anything of yours
+    /// in it, to attach to an issue.
+    Doctor(doctor::Args),
     /// Records an entry from one typed line: `austeris add 45000 food lunch`.
     Add(add::AddArgs),
     /// Records money changed between two accounts in different currencies:
@@ -103,6 +108,7 @@ async fn main() -> Result<()> {
         Command::Migrate(args) => migrate::run(&args).await,
         Command::Backup(args) => backup::backup(&args).await,
         Command::Restore(args) => backup::restore(&args).await,
+        Command::Doctor(args) => doctor::run(&args).await,
         Command::Add(args) => add::add(&args).await,
         Command::Exchange(args) => add::exchange(&args).await,
         Command::Pending => add::pending().await,

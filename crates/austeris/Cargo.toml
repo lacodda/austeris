@@ -33,6 +33,7 @@ chrono.workspace = true
 clap.workspace = true
 # A dump of the 2025 tracker's database may come gzipped (`pg_dump | gzip`).
 flate2.workspace = true
+fs4.workspace = true
 reqwest = { workspace = true, features = ["json"] }
 rpassword.workspace = true
 rust_decimal.workspace = true

@@ -32,7 +32,13 @@ struct Upstream {
 pub fn router(peers: &Peers) -> Router {
     let client = austeris_common::http::client();
 
-    let mut api = Router::new().route("/modules", axum::routing::get(modules));
+    let mut api = Router::new().route("/modules", axum::routing::get(modules)).route(
+        "/installation",
+        axum::routing::get(installation).with_state(Everyone {
+            client: client.clone(),
+            peers: peers.clone(),
+        }),
+    );
     for service in Service::routed() {
         // A module switched off answers that it is, rather than the 404 of a
         // path nobody owns or the 502 of a service that is down: a screen
@@ -85,22 +91,107 @@ pub fn router(peers: &Peers) -> Router {
         ))
 }
 
+/// What `/api/v1/installation` asks, and whom.
+#[derive(Clone)]
+struct Everyone {
+    client: reqwest::Client,
+    peers: Peers,
+}
+
+/// How long a service has to say that it is ready. One that takes longer is
+/// not answering anybody else either.
+const READY_WITHIN: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// This installation: its version, and whether each of its services can serve.
+#[derive(Debug, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
+pub struct Installation {
+    /// The austeris that is running.
+    pub version: String,
+    /// Every service it runs - a module switched off is not among them.
+    pub services: Vec<ServiceReady>,
+}
+
+/// One service of the installation.
+#[derive(Debug, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
+pub struct ServiceReady {
+    /// Its name, as in the compose file.
+    pub name: String,
+    /// Whether it answers and has its part of the database ready. Why not is in
+    /// its log and in `austeris doctor`, not here: anybody may ask this.
+    pub ready: bool,
+}
+
+/// Which austeris this is, and whether every part of it can serve.
+///
+/// Outside the session check, like the modules: it describes the installation,
+/// never anyone's books. `/readyz` is about this process alone, and stays so -
+/// a gateway taken down because the ledger is would say even less.
+#[utoipa::path(
+    get,
+    path = "/api/v1/installation",
+    tag = "installation",
+    responses((status = 200, description = "The version, and each service with whether it is ready", body = Installation)),
+)]
+async fn installation(State(everyone): State<Everyone>) -> axum::Json<Installation> {
+    // All at once: one that hangs costs its own three seconds, not everyone's.
+    let asked: Vec<_> = Service::running()
+        .into_iter()
+        .map(|service| {
+            let asking = everyone
+                .client
+                .get(format!("{}/readyz", everyone.peers.rest(service)))
+                .timeout(READY_WITHIN)
+                .send();
+            (service, tokio::spawn(asking))
+        })
+        .collect();
+    let mut services = Vec::with_capacity(asked.len());
+    for (service, answer) in asked {
+        services.push(ServiceReady {
+            name: service.as_str().to_owned(),
+            ready: matches!(answer.await, Ok(Ok(response)) if response.status().is_success()),
+        });
+    }
+    axum::Json(Installation {
+        version: env!("CARGO_PKG_VERSION").to_owned(),
+        services,
+    })
+}
+
+/// The gateway's own share of the document: what it answers itself.
+#[derive(utoipa::OpenApi)]
+#[openapi(
+    paths(modules, installation),
+    components(schemas(Modules, Module, Installation, ServiceReady)),
+    tags((name = "installation", description = "This installation: its version, its services, its modules"))
+)]
+pub struct ApiDoc;
+
 /// The installation's modules, and which of them run.
-#[derive(Debug, serde::Serialize)]
+#[derive(Debug, serde::Serialize, utoipa::ToSchema)]
 struct Modules {
     /// Each module this build has, by name, and whether it is on.
     modules: Vec<Module>,
 }
 
-#[derive(Debug, serde::Serialize)]
+#[derive(Debug, serde::Serialize, utoipa::ToSchema)]
 struct Module {
+    /// Its name, as in its paths: `/api/v1/imports/...`.
+    #[schema(value_type = String)]
     name: &'static str,
+    /// Whether this installation runs it.
     on: bool,
 }
 
 /// Which modules this installation runs - for a screen to show only what is
 /// there. Outside the session check, like the spec: it describes the
 /// installation, never anyone's books.
+#[utoipa::path(
+    get,
+    path = "/api/v1/modules",
+    tag = "installation",
+    responses((status = 200, description = "Every module this build has, and whether it is on", body = Modules)),
+)]
 async fn modules() -> axum::Json<Modules> {
     axum::Json(Modules {
         modules: Service::routed()
@@ -311,13 +402,17 @@ mod tests {
     use crate::service::Peers;
 
     async fn get(path: &str) -> (StatusCode, String) {
+        get_from(&Peers::from_env(), path).await
+    }
+
+    async fn get_from(peers: &Peers, path: &str) -> (StatusCode, String) {
         // The rate limiter reads the peer address, which `oneshot` does not
         // supply on its own - the real server does it through
         // `into_make_service_with_connect_info`.
         let mut request = Request::builder().uri(path).body(Body::empty()).unwrap();
         request.extensions_mut().insert(ConnectInfo(SocketAddr::from(([127, 0, 0, 1], 40000))));
 
-        let response = router(&Peers::from_env()).oneshot(request).await.unwrap();
+        let response = router(peers).oneshot(request).await.unwrap();
         let status = response.status();
         let body = response.into_body().collect().await.unwrap().to_bytes();
         (status, String::from_utf8(body.to_vec()).unwrap())
@@ -384,6 +479,20 @@ mod tests {
                 .as_array()
                 .is_some_and(|modules| modules.iter().all(|module| module["name"] != "ledger"))
         );
+    }
+
+    #[tokio::test]
+    async fn a_service_that_does_not_answer_is_said_not_to_be_ready() {
+        // Nothing listens where these tests' services are supposed to be, and
+        // the installation still says what it is.
+        let nowhere = SocketAddr::from(([127, 0, 0, 1], 1));
+        let peers = Peers::local(crate::service::Service::routed().iter().map(|&service| (service, nowhere, nowhere)));
+        let (status, body) = get_from(&peers, "/api/v1/installation").await;
+        assert_eq!(status, StatusCode::OK);
+        let installation: super::Installation = serde_json::from_str(&body).expect("json");
+        assert_eq!(installation.version, env!("CARGO_PKG_VERSION"));
+        assert_eq!(installation.services.len(), crate::service::Service::running().len());
+        assert!(installation.services.iter().all(|service| !service.ready), "{body}");
     }
 
     #[test]

@@ -37,6 +37,7 @@ pub fn document() -> Document {
     // not the place to hand it to whoever fetches it.
     document.info.contact = None;
 
+    document.merge(crate::gateway::ApiDoc::openapi());
     document.merge(austeris_identity::routes::ApiDoc::openapi());
     document.merge(austeris_ledger::routes::ApiDoc::openapi());
     document.merge(austeris_market::routes::ApiDoc::openapi());
@@ -58,6 +59,7 @@ mod tests {
 
         // A merge that silently dropped a service would leave a document that
         // looks complete and documents half the product.
+        assert!(paths.contains(&"/api/v1/installation"), "the gateway is missing: {paths:?}");
         assert!(paths.contains(&"/api/v1/auth/login"), "identity is missing: {paths:?}");
         assert!(paths.contains(&"/api/v1/ledger/accounts"), "ledger is missing: {paths:?}");
         assert!(paths.contains(&"/api/v1/market/instruments"), "market is missing: {paths:?}");
@@ -192,9 +194,11 @@ mod tests {
     #[test]
     fn every_documented_path_belongs_to_a_service_the_gateway_routes() {
         // A path in the spec that the gateway does not forward is a promise
-        // nothing keeps.
+        // nothing keeps - but for the few it answers itself, which its own
+        // tests ask it for.
         let document = document();
-        for path in document.paths.paths.keys() {
+        let its_own = <crate::gateway::ApiDoc as utoipa::OpenApi>::openapi().paths.paths;
+        for path in document.paths.paths.keys().filter(|path| !its_own.contains_key(*path)) {
             let prefix = path.trim_start_matches("/api/v1/").split('/').next().unwrap_or_default();
             assert!(
                 crate::service::Service::routed().iter().any(|service| service.prefix() == prefix),
