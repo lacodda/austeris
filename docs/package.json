@@ -13,13 +13,13 @@
     "astro": "astro"
   },
   "dependencies": {
-    "@astrojs/starlight": "^0.43.2",
-    "astro": "^7.4.14",
+    "@astrojs/starlight": "^0.43.4",
+    "astro": "^7.5.5",
     "sharp": "^0.35.6",
-    "starlight-openapi": "^0.27.2"
+    "starlight-openapi": "^0.27.4"
   },
   "devDependencies": {
-    "@astrojs/markdown-satteri": "^0.4.10"
+    "@astrojs/markdown-satteri": "^0.5.1"
   },
   "packageManager": "pnpm@10.34.6"
 }

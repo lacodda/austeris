@@ -47,7 +47,7 @@ rand = "0.10.4"
 # Reading a password without echoing it is terminal handling that differs per
 # platform - the one case where twenty lines of our own would be twenty lines
 # of termios and console-mode bugs.
-rpassword = "7.5.5"
+rpassword = "8.0.0"
 # A receipt is an XML document: read-only, as a tree, and with no DTD - so an
 # entity in a file someone dropped in a folder cannot reach outside it.
 roxmltree = "0.21.2"
